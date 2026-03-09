@@ -1,0 +1,266 @@
+module Test.MessageFormat exposing (main, tests)
+
+import Basics exposing (..)
+import Dict
+import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
+import I18n.Plural as Plural
+import List
+import Maybe exposing (Maybe(..))
+import Result exposing (Result(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+selectCat : String -> Float -> String
+selectCat loc n =
+    Plural.categoryToString (Plural.cardinal loc n)
+
+
+tests : Test
+tests =
+    describe "I18n.MessageFormat"
+        [ parseTests
+        , formatTests
+        , pluralTests
+        , selectTests
+        , edgeCaseTests
+        , escapeTests
+        ]
+
+
+parseTests : Test
+parseTests =
+    describe "parseMessage"
+        [ test "plain text" <|
+            \() ->
+                case MF.parseMessage "Hello, world!" of
+                    Ok (Message parts) ->
+                        Expect.equal 1 (List.length parts)
+                    Err msg ->
+                        Expect.fail msg
+        , test "simple interpolation" <|
+            \() ->
+                case MF.parseMessage "Hello, {name}!" of
+                    Ok (Message parts) ->
+                        Expect.equal 3 (List.length parts)
+                    Err msg ->
+                        Expect.fail msg
+        , test "multiple interpolations" <|
+            \() ->
+                case MF.parseMessage "{greeting}, {name}!" of
+                    Ok (Message parts) ->
+                        Expect.equal 4 (List.length parts)
+                    Err msg ->
+                        Expect.fail msg
+        , test "plural expression" <|
+            \() ->
+                case MF.parseMessage "{count, plural, one {# item} other {# items}}" of
+                    Ok _ -> Expect.pass
+                    Err msg -> Expect.fail msg
+        , test "select expression" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {He} female {She} other {They}}" of
+                    Ok _ -> Expect.pass
+                    Err msg -> Expect.fail msg
+        , test "empty string" <|
+            \() ->
+                case MF.parseMessage "" of
+                    Ok (Message parts) ->
+                        Expect.equal 0 (List.length parts)
+                    Err msg ->
+                        Expect.fail msg
+        , test "plural with exact match" <|
+            \() ->
+                case MF.parseMessage "{count, plural, =0 {none} =1 {one} other {many}}" of
+                    Ok _ -> Expect.pass
+                    Err msg -> Expect.fail msg
+        ]
+
+
+formatTests : Test
+formatTests =
+    describe "formatMessage"
+        [ test "plain text unchanged" <|
+            \() ->
+                case MF.parseMessage "Hello!" of
+                    Ok msg ->
+                        Expect.equal "Hello!" (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        , test "simple interpolation" <|
+            \() ->
+                case MF.parseMessage "Hello, {name}!" of
+                    Ok msg ->
+                        Expect.equal "Hello, Alice!"
+                            (MF.formatMessage selectCat msg [ ( "name", "Alice" ) ])
+                    Err e -> Expect.fail e
+        , test "multiple interpolations" <|
+            \() ->
+                case MF.parseMessage "{greeting}, {name}!" of
+                    Ok msg ->
+                        Expect.equal "Hi, Bob!"
+                            (MF.formatMessage selectCat msg [ ( "greeting", "Hi" ), ( "name", "Bob" ) ])
+                    Err e -> Expect.fail e
+        , test "missing variable keeps placeholder" <|
+            \() ->
+                case MF.parseMessage "Hello, {name}!" of
+                    Ok msg ->
+                        Expect.equal "Hello, {name}!"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        , test "empty values" <|
+            \() ->
+                case MF.parseMessage "No vars here." of
+                    Ok msg ->
+                        Expect.equal "No vars here."
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        ]
+
+
+pluralTests : Test
+pluralTests =
+    describe "plural formatting"
+        [ test "plural one" <|
+            \() ->
+                case MF.parseMessage "{count, plural, one {# item} other {# items}}" of
+                    Ok msg ->
+                        Expect.equal "1 item"
+                            (MF.formatMessage selectCat msg [ ( "count", "1" ) ])
+                    Err e -> Expect.fail e
+        , test "plural other" <|
+            \() ->
+                case MF.parseMessage "{count, plural, one {# item} other {# items}}" of
+                    Ok msg ->
+                        Expect.equal "5 items"
+                            (MF.formatMessage selectCat msg [ ( "count", "5" ) ])
+                    Err e -> Expect.fail e
+        , test "plural zero" <|
+            \() ->
+                case MF.parseMessage "{count, plural, one {# item} other {# items}}" of
+                    Ok msg ->
+                        Expect.equal "0 items"
+                            (MF.formatMessage selectCat msg [ ( "count", "0" ) ])
+                    Err e -> Expect.fail e
+        , test "plural exact match =0" <|
+            \() ->
+                case MF.parseMessage "{count, plural, =0 {no items} one {# item} other {# items}}" of
+                    Ok msg ->
+                        Expect.equal "no items"
+                            (MF.formatMessage selectCat msg [ ( "count", "0" ) ])
+                    Err e -> Expect.fail e
+        , test "plural exact match =1" <|
+            \() ->
+                case MF.parseMessage "{count, plural, =0 {none} =1 {exactly one} other {# things}}" of
+                    Ok msg ->
+                        Expect.equal "exactly one"
+                            (MF.formatMessage selectCat msg [ ( "count", "1" ) ])
+                    Err e -> Expect.fail e
+        , test "plural with text around hash" <|
+            \() ->
+                case MF.parseMessage "{n, plural, one {You have # message} other {You have # messages}}" of
+                    Ok msg ->
+                        Expect.equal "You have 42 messages"
+                            (MF.formatMessage selectCat msg [ ( "n", "42" ) ])
+                    Err e -> Expect.fail e
+        ]
+
+
+selectTests : Test
+selectTests =
+    describe "select formatting"
+        [ test "select male" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {He} female {She} other {They}}" of
+                    Ok msg ->
+                        Expect.equal "He"
+                            (MF.formatMessage selectCat msg [ ( "gender", "male" ) ])
+                    Err e -> Expect.fail e
+        , test "select female" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {He} female {She} other {They}}" of
+                    Ok msg ->
+                        Expect.equal "She"
+                            (MF.formatMessage selectCat msg [ ( "gender", "female" ) ])
+                    Err e -> Expect.fail e
+        , test "select other" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {He} female {She} other {They}}" of
+                    Ok msg ->
+                        Expect.equal "They"
+                            (MF.formatMessage selectCat msg [ ( "gender", "nonbinary" ) ])
+                    Err e -> Expect.fail e
+        , test "select with interpolation inside" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {{name} is online} other {{name} is here}}" of
+                    Ok msg ->
+                        Expect.equal "Alice is online"
+                            (MF.formatMessage selectCat msg [ ( "gender", "male" ), ( "name", "Alice" ) ])
+                    Err e -> Expect.fail e
+        ]
+
+
+edgeCaseTests : Test
+edgeCaseTests =
+    describe "edge cases"
+        [ test "only interpolation" <|
+            \() ->
+                case MF.parseMessage "{x}" of
+                    Ok msg ->
+                        Expect.equal "42"
+                            (MF.formatMessage selectCat msg [ ( "x", "42" ) ])
+                    Err e -> Expect.fail e
+        , test "adjacent interpolations" <|
+            \() ->
+                case MF.parseMessage "{a}{b}" of
+                    Ok msg ->
+                        Expect.equal "12"
+                            (MF.formatMessage selectCat msg [ ( "a", "1" ), ( "b", "2" ) ])
+                    Err e -> Expect.fail e
+        , test "plural with missing value defaults to 0" <|
+            \() ->
+                case MF.parseMessage "{count, plural, one {one} other {other}}" of
+                    Ok msg ->
+                        Expect.equal "other"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        , test "select with missing value falls to other" <|
+            \() ->
+                case MF.parseMessage "{x, select, a {A} other {Other}}" of
+                    Ok msg ->
+                        Expect.equal "Other"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        ]
+
+
+escapeTests : Test
+escapeTests =
+    describe "escaping"
+        [ test "escaped opening brace" <|
+            \() ->
+                case MF.parseMessage "Use '{' for variables" of
+                    Ok msg ->
+                        Expect.equal "Use { for variables"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        , test "escaped closing brace" <|
+            \() ->
+                case MF.parseMessage "Use '}' here" of
+                    Ok msg ->
+                        Expect.equal "Use } here"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        , test "double quote escape" <|
+            \() ->
+                case MF.parseMessage "It''s a test" of
+                    Ok msg ->
+                        Expect.equal "It's a test"
+                            (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        ]

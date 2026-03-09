@@ -1,0 +1,469 @@
+module I18n exposing
+    ( Locale(..)
+    , Key(..)
+    , Translations(..)
+    , Config
+    , Value(..)
+    , locale
+    , toString
+    , key
+    , keyToString
+    , empty
+    , addTranslation
+    , addLocale
+    , fromList
+    , config
+    , setLocale
+    , t
+    , tf
+    , tWith
+    , parseMessage
+    , formatMessage
+    , availableLocales
+    , hasLocale
+    , hasKey
+    , detectLocale
+    , detectLocales
+    , negotiate
+    )
+
+
+{-| Internationalization and localization for Canopy applications.
+
+Provides locale management, translation dictionaries with fallback chains,
+ICU MessageFormat interpolation, and browser locale detection.
+
+# Locale
+@docs Locale, locale, toString
+
+# Translation Keys
+@docs Key, key, keyToString
+
+# Translation Dictionaries
+@docs Translations, empty, addTranslation, addLocale, fromList
+@docs availableLocales, hasLocale, hasKey
+
+# Configuration
+@docs Config, config, setLocale
+
+# Translation Lookup
+@docs t, tf, tWith
+
+# ICU MessageFormat
+@docs Value, parseMessage, formatMessage
+
+# Browser Detection
+@docs detectLocale, detectLocales
+
+# Locale Negotiation
+@docs negotiate
+
+-}
+
+
+import Basics exposing (..)
+import Char
+import Dict exposing (Dict)
+import I18n.MessageFormat as MF
+import I18n.Plural as Plural
+import List
+import Maybe exposing (Maybe(..))
+import Result exposing (Result(..))
+import String exposing (String)
+import Task exposing (Task)
+
+
+foreign import javascript "external/i18n.js" as I18nFFI
+
+
+{-| An opaque locale identifier. Wraps a BCP 47 language tag string
+(e.g., "en-US", "ja-JP", "ar-EG"). Validated on construction.
+-}
+type Locale
+    = Locale String
+
+
+{-| A translation key. Wraps a string identifier used to look up
+translations in a dictionary (e.g., "greeting", "errors.notFound").
+-}
+type Key
+    = Key String
+
+
+{-| A translation dictionary mapping locales to their key-value pairs. -}
+type Translations
+    = Translations (Dict String (Dict String String))
+
+
+{-| The i18n configuration for an application. Stored in the Model.
+Tracks the current locale, available translations, and fallback chain.
+-}
+type alias Config =
+    { locale : Locale
+    , fallback : Locale
+    , translations : Translations
+    }
+
+
+{-| An interpolation value used in ICU MessageFormat. -}
+type Value
+    = StringValue String
+    | NumberValue Float
+
+
+{-| Create a Locale from a BCP 47 language tag string.
+Returns Nothing for empty strings or strings with invalid characters.
+
+    locale "en-US" == Just (Locale "en-US")
+    locale "" == Nothing
+
+-}
+locale : String -> Maybe Locale
+locale tag =
+    if isValidBcp47 tag then
+        Just (Locale tag)
+    else
+        Nothing
+
+
+{-| Extract the BCP 47 string from a Locale.
+
+    toString (Locale "en-US") == "en-US"
+
+-}
+toString : Locale -> String
+toString (Locale tag) =
+    tag
+
+
+{-| Create a translation key from a string.
+
+    key "greeting" == Key "greeting"
+
+-}
+key : String -> Key
+key str =
+    Key str
+
+
+{-| Extract the string from a Key.
+
+    keyToString (Key "greeting") == "greeting"
+
+-}
+keyToString : Key -> String
+keyToString (Key str) =
+    str
+
+
+{-| Create an empty Translations dictionary. -}
+empty : Translations
+empty =
+    Translations Dict.empty
+
+
+{-| Add a single translation entry.
+
+    addTranslation (Locale "en") (Key "greeting") "Hello!" empty
+
+-}
+addTranslation : Locale -> Key -> String -> Translations -> Translations
+addTranslation (Locale loc) (Key k) value (Translations dict) =
+    let
+        localeDict =
+            Maybe.withDefault Dict.empty (Dict.get loc dict)
+        updated =
+            Dict.insert k value localeDict
+    in
+    Translations (Dict.insert loc updated dict)
+
+
+{-| Add a batch of translations for a locale from a list of key-value pairs.
+
+    addLocale (Locale "en") [ ( Key "greeting", "Hello!" ) ] empty
+
+-}
+addLocale : Locale -> List ( Key, String ) -> Translations -> Translations
+addLocale loc pairs trans =
+    List.foldl (\( k, v ) acc -> addTranslation loc k v acc) trans pairs
+
+
+{-| Create Translations from a nested structure.
+
+    fromList [ ( "en", [ ( "greeting", "Hello!" ) ] ) ]
+
+-}
+fromList : List ( String, List ( String, String ) ) -> Translations
+fromList entries =
+    List.foldl addLocaleEntry empty entries
+
+
+{-| Add a locale entry from a raw string pair list. -}
+addLocaleEntry : ( String, List ( String, String ) ) -> Translations -> Translations
+addLocaleEntry ( locStr, pairs ) (Translations dict) =
+    let
+        localeDict =
+            List.foldl (\( k, v ) d -> Dict.insert k v d) Dict.empty pairs
+    in
+    Translations (Dict.insert locStr localeDict dict)
+
+
+{-| Create the i18n config with a current locale, fallback locale,
+and translation dictionary.
+-}
+config : Locale -> Locale -> Translations -> Config
+config currentLocale fallbackLocale translations =
+    { locale = currentLocale
+    , fallback = fallbackLocale
+    , translations = translations
+    }
+
+
+{-| Change the current locale in the config. -}
+setLocale : Locale -> Config -> Config
+setLocale newLocale cfg =
+    { cfg | locale = newLocale }
+
+
+{-| Look up a translation for the current locale. Falls back to the
+fallback locale, then to the key string itself.
+
+    t cfg (key "greeting")
+    -- "Hello!" (if found for current locale)
+
+-}
+t : Config -> Key -> String
+t cfg (Key k) =
+    let
+        (Locale currentLoc) = cfg.locale
+        (Locale fallbackLoc) = cfg.fallback
+        (Translations dict) = cfg.translations
+    in
+    lookupKey currentLoc fallbackLoc k dict
+
+
+{-| Look up a translation and apply ICU MessageFormat interpolation.
+
+    tf cfg (key "greeting") [ ( "name", StringValue "Alice" ) ]
+    -- "Hello, Alice!"
+
+-}
+tf : Config -> Key -> List ( String, Value ) -> String
+tf cfg k values =
+    let
+        template = t cfg k
+        stringValues = List.map valueToStringPair values
+        (Locale loc) = cfg.locale
+    in
+    applyMessageFormat loc template stringValues
+
+
+{-| Look up a translation for a specific locale (ignoring config's current locale). -}
+tWith : Config -> Locale -> Key -> String
+tWith cfg (Locale loc) (Key k) =
+    let
+        (Locale fallbackLoc) = cfg.fallback
+        (Translations dict) = cfg.translations
+    in
+    lookupKey loc fallbackLoc k dict
+
+
+{-| Parse an ICU MessageFormat string into a Message for repeated use. -}
+parseMessage : String -> Result String MF.Message
+parseMessage input =
+    MF.parseMessage input
+
+
+{-| Format a pre-parsed ICU MessageFormat message with the given values.
+
+    formatMessage (Locale "en") msg [ ( "name", StringValue "Alice" ) ]
+
+-}
+formatMessage : Locale -> MF.Message -> List ( String, Value ) -> String
+formatMessage (Locale loc) msg values =
+    let
+        stringValues = List.map valueToStringPair values
+        selectCat locStr n = Plural.categoryToString (Plural.cardinal locStr n)
+    in
+    MF.formatMessage selectCat msg stringValues
+
+
+{-| Get a list of all available locales in the translations. -}
+availableLocales : Translations -> List Locale
+availableLocales (Translations dict) =
+    List.map Locale (Dict.keys dict)
+
+
+{-| Check whether a locale has any translations. -}
+hasLocale : Locale -> Translations -> Bool
+hasLocale (Locale loc) (Translations dict) =
+    Dict.member loc dict
+
+
+{-| Check whether a specific key exists for a locale. -}
+hasKey : Locale -> Key -> Translations -> Bool
+hasKey (Locale loc) (Key k) (Translations dict) =
+    case Dict.get loc dict of
+        Just localeDict -> Dict.member k localeDict
+        Nothing -> False
+
+
+{-| Detect the user's preferred locale from the browser.
+Returns a Task because it reads navigator.language via FFI.
+-}
+detectLocale : Task Never Locale
+detectLocale =
+    Task.map Locale I18nFFI.detectLocale
+
+
+{-| Detect all preferred locales from the browser (navigator.languages). -}
+detectLocales : Task Never (List Locale)
+detectLocales =
+    Task.map (List.map Locale) I18nFFI.detectLocales
+
+
+{-| Find the best matching locale from a list of available locales
+given a list of preferred locales. Uses BCP 47 matching:
+tries exact match first, then language-only match.
+
+    negotiate
+        [ Locale "de-AT", Locale "de", Locale "en" ]
+        [ Locale "en-US", Locale "de-DE", Locale "fr" ]
+    -- Just (Locale "de-DE")
+
+-}
+negotiate : List Locale -> List Locale -> Maybe Locale
+negotiate preferred available =
+    negotiateHelp preferred available
+
+
+{-| Try each preferred locale against the available list. -}
+negotiateHelp : List Locale -> List Locale -> Maybe Locale
+negotiateHelp prefs avail =
+    case prefs of
+        [] ->
+            Nothing
+
+        (Locale pref) :: rest ->
+            case findExactMatch pref avail of
+                Just found ->
+                    Just found
+
+                Nothing ->
+                    case findLanguageMatch (extractLang pref) avail of
+                        Just found ->
+                            Just found
+
+                        Nothing ->
+                            negotiateHelp rest avail
+
+
+{-| Find an exact locale match. -}
+findExactMatch : String -> List Locale -> Maybe Locale
+findExactMatch target locales =
+    case locales of
+        [] ->
+            Nothing
+
+        (Locale loc) :: rest ->
+            if String.toLower loc == String.toLower target then
+                Just (Locale loc)
+            else
+                findExactMatch target rest
+
+
+{-| Find a match by language code only. -}
+findLanguageMatch : String -> List Locale -> Maybe Locale
+findLanguageMatch lang locales =
+    case locales of
+        [] ->
+            Nothing
+
+        (Locale loc) :: rest ->
+            if extractLang loc == lang then
+                Just (Locale loc)
+            else
+                findLanguageMatch lang rest
+
+
+{-| Extract the language part of a locale tag. -}
+extractLang : String -> String
+extractLang tag =
+    case String.split "-" tag of
+        lang :: _ -> String.toLower lang
+        [] -> tag
+
+
+{-| Look up a key in translation dicts with fallback. -}
+lookupKey : String -> String -> String -> Dict String (Dict String String) -> String
+lookupKey loc fallback k dict =
+    case Dict.get loc dict of
+        Just localeDict ->
+            Maybe.withDefault
+                (lookupFallback fallback k dict)
+                (Dict.get k localeDict)
+
+        Nothing ->
+            lookupFallback fallback k dict
+
+
+{-| Look up a key in the fallback locale dict. -}
+lookupFallback : String -> String -> Dict String (Dict String String) -> String
+lookupFallback fallback k dict =
+    case Dict.get fallback dict of
+        Just fallbackDict ->
+            Maybe.withDefault k (Dict.get k fallbackDict)
+
+        Nothing ->
+            k
+
+
+{-| Apply ICU MessageFormat to a template string. -}
+applyMessageFormat : String -> String -> List ( String, String ) -> String
+applyMessageFormat loc template values =
+    case MF.parseMessage template of
+        Ok msg ->
+            let
+                selectCat locStr n = Plural.categoryToString (Plural.cardinal locStr n)
+            in
+            MF.formatMessage selectCat msg values
+
+        Err _ ->
+            simpleInterpolate template values
+
+
+{-| Simple fallback interpolation for invalid ICU syntax. -}
+simpleInterpolate : String -> List ( String, String ) -> String
+simpleInterpolate template values =
+    List.foldl (\( name, val ) acc -> String.replace ("{" ++ name ++ "}") val acc) template values
+
+
+{-| Convert a Value to a string pair for interpolation. -}
+valueToStringPair : ( String, Value ) -> ( String, String )
+valueToStringPair ( name, value ) =
+    case value of
+        StringValue s ->
+            ( name, s )
+
+        NumberValue n ->
+            ( name, numberToString n )
+
+
+{-| Convert a float to a clean string (no trailing .0 for integers). -}
+numberToString : Float -> String
+numberToString n =
+    if n == toFloat (round n) then
+        String.fromInt (round n)
+    else
+        String.fromFloat n
+
+
+{-| Validate a BCP 47 language tag. Checks for non-empty string
+with valid characters (alphanumeric, hyphen).
+-}
+isValidBcp47 : String -> Bool
+isValidBcp47 tag =
+    if String.isEmpty tag then
+        False
+    else
+        String.all (\c -> Char.isAlphaNum c || c == '-') tag

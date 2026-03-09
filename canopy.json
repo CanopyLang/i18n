@@ -1,0 +1,26 @@
+{
+    "type": "package",
+    "name": "canopy/i18n",
+    "summary": "Internationalization: translations, ICU MessageFormat, Intl API formatting, bidi text",
+    "license": "BSD-3-Clause",
+    "version": "1.0.0",
+    "exposed-modules": [
+        "I18n",
+        "I18n.Number",
+        "I18n.DateTime",
+        "I18n.List",
+        "I18n.Plural",
+        "I18n.Bidi",
+        "I18n.MessageFormat"
+    ],
+    "canopy-version": "0.19.0 <= v < 0.20.0",
+    "dependencies": {
+        "canopy/core": "1.0.0 <= v < 2.0.0",
+        "canopy/html": "1.0.0 <= v < 2.0.0",
+        "canopy/time": "1.0.0 <= v < 2.0.0",
+        "canopy/json": "1.0.0 <= v < 2.0.0"
+    },
+    "test-dependencies": {
+        "canopy/test": "1.0.0 <= v < 2.0.0"
+    }
+}

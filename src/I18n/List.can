@@ -1,0 +1,116 @@
+module I18n.List exposing
+    ( ListType(..)
+    , ListStyle(..)
+    , ListFormatter
+    , formatter
+    , format
+    , formatAnd
+    , formatOr
+    )
+
+
+{-| Locale-aware list formatting via the Intl.ListFormat API.
+
+Formats lists of strings according to locale conventions:
+conjunction ("A, B, and C"), disjunction ("A, B, or C"),
+or unit lists.
+
+# Formatter
+@docs ListFormatter, ListType, ListStyle, formatter
+
+# Formatting
+@docs format, formatAnd, formatOr
+
+-}
+
+
+import Basics exposing (..)
+import List
+import String exposing (String)
+
+
+foreign import javascript "external/listformat.js" as ListFormatFFI
+
+
+{-| The type of list formatting: conjunction (and), disjunction (or),
+or unit (bare list of values).
+-}
+type ListType
+    = Conjunction
+    | Disjunction
+    | UnitList
+
+
+{-| The style of list formatting. -}
+type ListStyle
+    = ListLong
+    | ListShort
+    | ListNarrow
+
+
+{-| An opaque, reusable list formatter. Wraps an Intl.ListFormat
+JavaScript object for performance.
+-}
+type ListFormatter
+    = ListFormatter
+
+
+{-| Create a reusable list formatter.
+
+    formatter "en" Conjunction ListLong
+
+-}
+formatter : String -> ListType -> ListStyle -> ListFormatter
+formatter localeStr listType listStyle =
+    ListFormatFFI.createFormatter localeStr (listTypeToString listType) (listStyleToString listStyle)
+
+
+{-| Format a list of strings using the formatter.
+
+    format (formatter "en" Conjunction ListLong) ["Alice", "Bob", "Charlie"]
+    -- "Alice, Bob, and Charlie"
+
+-}
+format : ListFormatter -> List String -> String
+format listFormatter items =
+    ListFormatFFI.formatList listFormatter items
+
+
+{-| Convenience: format a conjunction list with long style.
+
+    formatAnd "en" ["Alice", "Bob", "Charlie"]
+    -- "Alice, Bob, and Charlie"
+
+-}
+formatAnd : String -> List String -> String
+formatAnd localeStr items =
+    format (formatter localeStr Conjunction ListLong) items
+
+
+{-| Convenience: format a disjunction list with long style.
+
+    formatOr "en" ["red", "blue", "green"]
+    -- "red, blue, or green"
+
+-}
+formatOr : String -> List String -> String
+formatOr localeStr items =
+    format (formatter localeStr Disjunction ListLong) items
+
+
+{-| Convert a ListType to its Intl.ListFormat type string. -}
+listTypeToString : ListType -> String
+listTypeToString lt =
+    case lt of
+        Conjunction -> "conjunction"
+        Disjunction -> "disjunction"
+        UnitList -> "unit"
+
+
+{-| Convert a ListStyle to its Intl.ListFormat style string. -}
+listStyleToString : ListStyle -> String
+listStyleToString ls =
+    case ls of
+        ListLong -> "long"
+        ListShort -> "short"
+        ListNarrow -> "narrow"

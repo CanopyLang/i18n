@@ -1,0 +1,366 @@
+module I18n.Number exposing
+    ( NumberOptions
+    , NumberStyle(..)
+    , CurrencyCode(..)
+    , CurrencyDisplay(..)
+    , UnitType(..)
+    , UnitDisplay(..)
+    , Notation(..)
+    , CompactDisplay(..)
+    , SignDisplay(..)
+    , NumberFormatter
+    , formatter
+    , formatterWith
+    , formatterWithOptions
+    , format
+    , formatInt
+    , formatNumber
+    , formatInteger
+    , formatCurrency
+    , formatPercent
+    , formatCompact
+    , currencyCode
+    , unitType
+    , defaultOptions
+    )
+
+
+{-| Locale-aware number formatting via the Intl.NumberFormat API.
+
+Provides decimal, currency, percentage, and compact notation
+formatting with full control over digit options.
+
+# Formatter
+@docs NumberFormatter, formatter, formatterWith, formatterWithOptions
+
+# Formatting
+@docs format, formatInt
+
+# Convenience
+@docs formatNumber, formatInteger, formatCurrency, formatPercent, formatCompact
+
+# Types
+@docs NumberOptions, NumberStyle, CurrencyCode, CurrencyDisplay
+@docs UnitType, UnitDisplay, Notation, CompactDisplay, SignDisplay
+
+# Constructors
+@docs currencyCode, unitType, defaultOptions
+
+-}
+
+
+import Basics exposing (..)
+import List
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+
+
+foreign import javascript "external/number.js" as NumberFFI
+
+
+{-| Options for number formatting. Maps to Intl.NumberFormat options. -}
+type alias NumberOptions =
+    { minimumFractionDigits : Maybe Int
+    , maximumFractionDigits : Maybe Int
+    , minimumIntegerDigits : Maybe Int
+    , minimumSignificantDigits : Maybe Int
+    , maximumSignificantDigits : Maybe Int
+    , useGrouping : Bool
+    }
+
+
+{-| How to display a number: as a plain decimal, as currency,
+as a percentage, or as a unit measurement.
+-}
+type NumberStyle
+    = Decimal
+    | Currency CurrencyCode CurrencyDisplay
+    | Percent
+    | Unit UnitType UnitDisplay
+
+
+{-| ISO 4217 currency code (e.g., "USD", "EUR", "JPY"). -}
+type CurrencyCode
+    = CurrencyCode String
+
+
+{-| How to display the currency symbol. -}
+type CurrencyDisplay
+    = CurrencySymbol
+    | CurrencyNarrowSymbol
+    | CurrencyCodeDisplay
+    | CurrencyName
+
+
+{-| A measurement unit for unit formatting (e.g., "kilometer", "kilogram"). -}
+type UnitType
+    = UnitType String
+
+
+{-| How to display the unit. -}
+type UnitDisplay
+    = UnitLong
+    | UnitShort
+    | UnitNarrow
+
+
+{-| Notation style for number rendering. -}
+type Notation
+    = Standard
+    | Scientific
+    | Engineering
+    | Compact CompactDisplay
+
+
+{-| How to display compact notation. -}
+type CompactDisplay
+    = CompactLong
+    | CompactShort
+
+
+{-| Sign display options. -}
+type SignDisplay
+    = SignAuto
+    | SignNever
+    | SignAlways
+    | SignExceptZero
+
+
+{-| An opaque, reusable number formatter. Wraps a JavaScript
+Intl.NumberFormat instance for performance.
+-}
+type NumberFormatter
+    = NumberFormatter
+
+
+{-| Create a reusable number formatter for a locale with default options.
+
+    formatter "en-US"
+
+-}
+formatter : String -> NumberFormatter
+formatter localeStr =
+    NumberFFI.createFormatter localeStr []
+
+
+{-| Create a number formatter with a specific style.
+
+    formatterWith "en-US" (Currency (currencyCode "USD") CurrencySymbol)
+
+-}
+formatterWith : String -> NumberStyle -> NumberFormatter
+formatterWith localeStr style =
+    NumberFFI.createFormatter localeStr (numberStyleToOptions style)
+
+
+{-| Create a number formatter with full options control.
+
+    formatterWithOptions "en-US" Decimal Standard
+        { defaultOptions | maximumFractionDigits = Just 2 }
+
+-}
+formatterWithOptions : String -> NumberStyle -> Notation -> NumberOptions -> NumberFormatter
+formatterWithOptions localeStr style notation opts =
+    let
+        allOpts =
+            numberStyleToOptions style
+                ++ notationToOptions notation
+                ++ numberOptionsToList opts
+    in
+    NumberFFI.createFormatter localeStr allOpts
+
+
+{-| Format a number using the formatter.
+
+    format (formatter "en-US") 1234.56
+    -- "1,234.56"
+
+-}
+format : NumberFormatter -> Float -> String
+format numFormatter value =
+    NumberFFI.formatFloat numFormatter value
+
+
+{-| Format an integer using the formatter.
+
+    formatInt (formatter "en-US") 1234
+    -- "1,234"
+
+-}
+formatInt : NumberFormatter -> Int -> String
+formatInt numFormatter value =
+    NumberFFI.formatInt numFormatter value
+
+
+{-| Convenience: format a number with the locale's default decimal style.
+
+    formatNumber "en-US" 1234.56
+    -- "1,234.56"
+
+-}
+formatNumber : String -> Float -> String
+formatNumber localeStr value =
+    format (formatter localeStr) value
+
+
+{-| Convenience: format an integer with the locale's default decimal style.
+
+    formatInteger "en-US" 1234
+    -- "1,234"
+
+-}
+formatInteger : String -> Int -> String
+formatInteger localeStr value =
+    formatInt (formatter localeStr) value
+
+
+{-| Convenience: format a currency value.
+
+    formatCurrency "en-US" (currencyCode "USD") 42.99
+    -- "$42.99"
+
+-}
+formatCurrency : String -> CurrencyCode -> Float -> String
+formatCurrency localeStr code value =
+    format (formatterWith localeStr (Currency code CurrencySymbol)) value
+
+
+{-| Convenience: format a percentage.
+
+    formatPercent "en-US" 0.75
+    -- "75%"
+
+-}
+formatPercent : String -> Float -> String
+formatPercent localeStr value =
+    format (formatterWith localeStr Percent) value
+
+
+{-| Convenience: format with compact notation.
+
+    formatCompact "en-US" 1500000
+    -- "1.5M"
+
+-}
+formatCompact : String -> Float -> String
+formatCompact localeStr value =
+    let
+        opts = numberStyleToOptions Decimal ++ notationToOptions (Compact CompactShort)
+    in
+    format (NumberFFI.createFormatter localeStr opts) value
+
+
+{-| Create a CurrencyCode from a string (ISO 4217).
+
+    currencyCode "USD"
+
+-}
+currencyCode : String -> CurrencyCode
+currencyCode code =
+    CurrencyCode code
+
+
+{-| Create a UnitType from a string.
+
+    unitType "kilometer"
+
+-}
+unitType : String -> UnitType
+unitType u =
+    UnitType u
+
+
+{-| Default number options. All digit fields are Nothing, useGrouping is True. -}
+defaultOptions : NumberOptions
+defaultOptions =
+    { minimumFractionDigits = Nothing
+    , maximumFractionDigits = Nothing
+    , minimumIntegerDigits = Nothing
+    , minimumSignificantDigits = Nothing
+    , maximumSignificantDigits = Nothing
+    , useGrouping = True
+    }
+
+
+{-| Convert NumberStyle to Intl options list. -}
+numberStyleToOptions : NumberStyle -> List ( String, String )
+numberStyleToOptions style =
+    case style of
+        Decimal ->
+            [ ( "style", "decimal" ) ]
+
+        Currency (CurrencyCode code) display ->
+            [ ( "style", "currency" )
+            , ( "currency", code )
+            , ( "currencyDisplay", currencyDisplayToString display )
+            ]
+
+        Percent ->
+            [ ( "style", "percent" ) ]
+
+        Unit (UnitType u) display ->
+            [ ( "style", "unit" )
+            , ( "unit", u )
+            , ( "unitDisplay", unitDisplayToString display )
+            ]
+
+
+{-| Convert Notation to Intl options list. -}
+notationToOptions : Notation -> List ( String, String )
+notationToOptions notation =
+    case notation of
+        Standard ->
+            [ ( "notation", "standard" ) ]
+
+        Scientific ->
+            [ ( "notation", "scientific" ) ]
+
+        Engineering ->
+            [ ( "notation", "engineering" ) ]
+
+        Compact display ->
+            [ ( "notation", "compact" )
+            , ( "compactDisplay", compactDisplayToString display )
+            ]
+
+
+{-| Convert NumberOptions to Intl options list. -}
+numberOptionsToList : NumberOptions -> List ( String, String )
+numberOptionsToList opts =
+    let
+        addMaybe key maybeVal acc =
+            case maybeVal of
+                Just val -> ( key, String.fromInt val ) :: acc
+                Nothing -> acc
+    in
+    []
+        |> addMaybe "minimumFractionDigits" opts.minimumFractionDigits
+        |> addMaybe "maximumFractionDigits" opts.maximumFractionDigits
+        |> addMaybe "minimumIntegerDigits" opts.minimumIntegerDigits
+        |> addMaybe "minimumSignificantDigits" opts.minimumSignificantDigits
+        |> addMaybe "maximumSignificantDigits" opts.maximumSignificantDigits
+        |> (\list -> if opts.useGrouping then ( "useGrouping", "true" ) :: list else ( "useGrouping", "false" ) :: list)
+
+
+currencyDisplayToString : CurrencyDisplay -> String
+currencyDisplayToString d =
+    case d of
+        CurrencySymbol -> "symbol"
+        CurrencyNarrowSymbol -> "narrowSymbol"
+        CurrencyCodeDisplay -> "code"
+        CurrencyName -> "name"
+
+
+unitDisplayToString : UnitDisplay -> String
+unitDisplayToString d =
+    case d of
+        UnitLong -> "long"
+        UnitShort -> "short"
+        UnitNarrow -> "narrow"
+
+
+compactDisplayToString : CompactDisplay -> String
+compactDisplayToString d =
+    case d of
+        CompactLong -> "long"
+        CompactShort -> "short"

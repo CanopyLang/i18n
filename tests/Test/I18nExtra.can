@@ -1,0 +1,163 @@
+module Test.I18nExtra exposing (main, tests)
+
+import Basics exposing (..)
+import I18n exposing (Locale(..), Key(..), Translations(..), Value(..), Config)
+import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
+import List
+import Maybe exposing (Maybe(..))
+import Result exposing (Result(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n Extra"
+        [ parseMessageTests
+        , formatMessageTests
+        , valueTests
+        , localeValidationTests
+        , availableLocalesTests
+        ]
+
+
+parseMessageTests : Test
+parseMessageTests =
+    describe "parseMessage"
+        [ test "parse simple message" <|
+            \() ->
+                case I18n.parseMessage "Hello, {name}!" of
+                    Ok _ -> Expect.pass
+                    Err e -> Expect.fail e
+        , test "parse plural message" <|
+            \() ->
+                case I18n.parseMessage "{n, plural, one {# item} other {# items}}" of
+                    Ok _ -> Expect.pass
+                    Err e -> Expect.fail e
+        , test "parse select message" <|
+            \() ->
+                case I18n.parseMessage "{g, select, m {He} f {She} other {They}}" of
+                    Ok _ -> Expect.pass
+                    Err e -> Expect.fail e
+        ]
+
+
+formatMessageTests : Test
+formatMessageTests =
+    describe "formatMessage"
+        [ test "format with Locale" <|
+            \() ->
+                case I18n.parseMessage "Hello, {name}!" of
+                    Ok msg ->
+                        Expect.equal "Hello, World!"
+                            (I18n.formatMessage (Locale "en") msg [ ( "name", StringValue "World" ) ])
+                    Err e -> Expect.fail e
+        , test "format with NumberValue" <|
+            \() ->
+                case I18n.parseMessage "{count, plural, one {# thing} other {# things}}" of
+                    Ok msg ->
+                        Expect.equal "5 things"
+                            (I18n.formatMessage (Locale "en") msg [ ( "count", NumberValue 5 ) ])
+                    Err e -> Expect.fail e
+        , test "format integer NumberValue" <|
+            \() ->
+                case I18n.parseMessage "Count: {n}" of
+                    Ok msg ->
+                        Expect.equal "Count: 42"
+                            (I18n.formatMessage (Locale "en") msg [ ( "n", NumberValue 42 ) ])
+                    Err e -> Expect.fail e
+        , test "format float NumberValue" <|
+            \() ->
+                case I18n.parseMessage "Price: {p}" of
+                    Ok msg ->
+                        Expect.equal "Price: 3.14"
+                            (I18n.formatMessage (Locale "en") msg [ ( "p", NumberValue 3.14 ) ])
+                    Err e -> Expect.fail e
+        ]
+
+
+valueTests : Test
+valueTests =
+    describe "Value"
+        [ test "StringValue" <|
+            \() ->
+                let
+                    vals = [ ( "x", StringValue "hello" ) ]
+                    cfg = I18n.config (Locale "en") (Locale "en")
+                        (I18n.fromList [ ( "en", [ ( "msg", "Say {x}" ) ] ) ])
+                in
+                Expect.equal "Say hello" (I18n.tf cfg (I18n.key "msg") vals)
+        , test "NumberValue integer" <|
+            \() ->
+                let
+                    vals = [ ( "n", NumberValue 7 ) ]
+                    cfg = I18n.config (Locale "en") (Locale "en")
+                        (I18n.fromList [ ( "en", [ ( "msg", "Count: {n}" ) ] ) ])
+                in
+                Expect.equal "Count: 7" (I18n.tf cfg (I18n.key "msg") vals)
+        , test "NumberValue float" <|
+            \() ->
+                let
+                    vals = [ ( "n", NumberValue 3.5 ) ]
+                    cfg = I18n.config (Locale "en") (Locale "en")
+                        (I18n.fromList [ ( "en", [ ( "msg", "Price: {n}" ) ] ) ])
+                in
+                Expect.equal "Price: 3.5" (I18n.tf cfg (I18n.key "msg") vals)
+        ]
+
+
+localeValidationTests : Test
+localeValidationTests =
+    describe "locale validation"
+        [ test "valid simple tag" <|
+            \() ->
+                case I18n.locale "en" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        , test "valid with region" <|
+            \() ->
+                case I18n.locale "en-US" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        , test "valid complex tag" <|
+            \() ->
+                case I18n.locale "zh-Hans-CN" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        , test "invalid empty" <|
+            \() ->
+                case I18n.locale "" of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "invalid with space" <|
+            \() ->
+                case I18n.locale "en US" of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "invalid with special chars" <|
+            \() ->
+                case I18n.locale "en@US" of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        ]
+
+
+availableLocalesTests : Test
+availableLocalesTests =
+    describe "availableLocales"
+        [ test "empty translations" <|
+            \() ->
+                Expect.equal 0 (List.length (I18n.availableLocales I18n.empty))
+        , test "non-empty translations" <|
+            \() ->
+                let
+                    trans = I18n.fromList [ ( "en", [ ( "hi", "Hi" ) ] ), ( "de", [ ( "hi", "Hallo" ) ] ) ]
+                in
+                Expect.equal 2 (List.length (I18n.availableLocales trans))
+        ]

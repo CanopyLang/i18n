@@ -1,0 +1,434 @@
+module I18n.MessageFormat exposing
+    ( Message(..)
+    , MessagePart(..)
+    , PluralStyle(..)
+    , parseMessage
+    , formatMessage
+    )
+
+
+{-| ICU MessageFormat parser and formatter.
+
+Handles {variable} interpolation, {count, plural, ...} pluralization,
+{gender, select, ...} selection, and nested messages.
+
+This is an internal module used by I18n. It is exposed for advanced use
+but most users should use I18n.tf and I18n.formatMessage instead.
+
+# Types
+@docs Message, MessagePart, PluralStyle
+
+# Parsing and Formatting
+@docs parseMessage, formatMessage
+
+-}
+
+
+import Basics exposing (..)
+import Char
+import Dict exposing (Dict)
+import List
+import Maybe exposing (Maybe(..))
+import Result exposing (Result(..))
+import String exposing (String)
+
+
+{-| A parsed ICU MessageFormat message, ready for formatting. -}
+type Message
+    = Message (List MessagePart)
+
+
+{-| A segment of a parsed ICU message. -}
+type MessagePart
+    = Literal String
+    | Interpolation String
+    | PluralPart String PluralStyle (Dict String (List MessagePart))
+    | SelectPart String (Dict String (List MessagePart))
+
+
+{-| Plural style: cardinal (1 item, 2 items) or ordinal (1st, 2nd, 3rd). -}
+type PluralStyle
+    = Cardinal
+    | Ordinal
+
+
+{-| A value for ICU MessageFormat interpolation. -}
+type Value
+    = StringValue String
+    | NumberValue Float
+
+
+{-| Parse an ICU MessageFormat string into a Message.
+Returns an error description if the syntax is invalid.
+
+    parseMessage "Hello, {name}!" == Ok (Message [ Literal "Hello, ", Interpolation "name", Literal "!" ])
+
+-}
+parseMessage : String -> Result String Message
+parseMessage input =
+    case parseMessageParts (String.toList input) [] of
+        Ok parts ->
+            Ok (Message parts)
+
+        Err msg ->
+            Err msg
+
+
+{-| Format a pre-parsed ICU MessageFormat message with the given values.
+The selectCategory function is used to resolve plural categories.
+
+    formatMessage
+        (\_ n -> if n == 1 then "one" else "other")
+        (Message [ Literal "Hello, ", Interpolation "name", Literal "!" ])
+        [ ( "name", "Alice" ) ]
+    -- "Hello, Alice!"
+
+-}
+formatMessage : (String -> Float -> String) -> Message -> List ( String, String ) -> String
+formatMessage selectCategory (Message parts) values =
+    let
+        valuesDict = Dict.fromList values
+    in
+    List.foldl (\part acc -> acc ++ formatPart selectCategory valuesDict part) "" parts
+
+
+{-| Format a single message part. -}
+formatPart : (String -> Float -> String) -> Dict String String -> MessagePart -> String
+formatPart selectCategory values part =
+    case part of
+        Literal s ->
+            s
+
+        Interpolation name ->
+            Maybe.withDefault ("{" ++ name ++ "}") (Dict.get name values)
+
+        PluralPart name _ branches ->
+            formatPluralPart selectCategory values name branches
+
+        SelectPart name branches ->
+            formatSelectPart selectCategory values name branches
+
+
+{-| Format a plural part by looking up the value and matching the category. -}
+formatPluralPart : (String -> Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
+formatPluralPart selectCategory values name branches =
+    let
+        rawValue = Maybe.withDefault "0" (Dict.get name values)
+        numValue = Maybe.withDefault 0 (String.toFloat rawValue)
+        exactKey = "=" ++ rawValue
+    in
+    case Dict.get exactKey branches of
+        Just parts ->
+            formatPartsWithHash selectCategory values parts rawValue
+
+        Nothing ->
+            let
+                category = selectCategory "en" numValue
+            in
+            case Dict.get category branches of
+                Just parts ->
+                    formatPartsWithHash selectCategory values parts rawValue
+
+                Nothing ->
+                    case Dict.get "other" branches of
+                        Just parts ->
+                            formatPartsWithHash selectCategory values parts rawValue
+
+                        Nothing ->
+                            rawValue
+
+
+{-| Format a select part by looking up the value and matching the keyword. -}
+formatSelectPart : (String -> Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
+formatSelectPart selectCategory values name branches =
+    let
+        rawValue = Maybe.withDefault "" (Dict.get name values)
+    in
+    case Dict.get rawValue branches of
+        Just parts ->
+            List.foldl (\p acc -> acc ++ formatPart selectCategory values p) "" parts
+
+        Nothing ->
+            case Dict.get "other" branches of
+                Just parts ->
+                    List.foldl (\p acc -> acc ++ formatPart selectCategory values p) "" parts
+
+                Nothing ->
+                    rawValue
+
+
+{-| Format parts, replacing # with the numeric value. -}
+formatPartsWithHash : (String -> Float -> String) -> Dict String String -> List MessagePart -> String -> String
+formatPartsWithHash selectCategory values parts numStr =
+    List.foldl (\p acc -> acc ++ formatPartWithHash selectCategory values p numStr) "" parts
+
+
+formatPartWithHash : (String -> Float -> String) -> Dict String String -> MessagePart -> String -> String
+formatPartWithHash selectCategory values part numStr =
+    case part of
+        Literal s ->
+            String.replace "#" numStr s
+
+        _ ->
+            formatPart selectCategory values part
+
+
+
+-- PARSER
+
+
+{-| Parse message parts from a character list. -}
+parseMessageParts : List Char -> List MessagePart -> Result String (List MessagePart)
+parseMessageParts chars acc =
+    case chars of
+        [] ->
+            Ok (compactLiterals (List.reverse acc))
+
+        '{' :: rest ->
+            parseOpenBrace rest acc
+
+        '\'' :: '\'' :: rest ->
+            parseMessageParts rest (Literal "'" :: acc)
+
+        '\'' :: '{' :: rest ->
+            parseEscaped rest ['{'] acc
+
+        '\'' :: '}' :: rest ->
+            parseEscaped rest ['}'] acc
+
+        c :: rest ->
+            parseMessageParts rest (Literal (String.fromChar c) :: acc)
+
+
+{-| Parse after seeing an opening brace. -}
+parseOpenBrace : List Char -> List MessagePart -> Result String (List MessagePart)
+parseOpenBrace chars acc =
+    case parseName (skipSpaces chars) [] of
+        Ok ( name, rest1 ) ->
+            case skipSpaces rest1 of
+                '}' :: rest2 ->
+                    parseMessageParts rest2 (Interpolation name :: acc)
+
+                ',' :: rest2 ->
+                    parseTypedExpression name (skipSpaces rest2) acc
+
+                _ ->
+                    Err ("Expected '}' or ',' after variable name: " ++ name)
+
+        Err msg ->
+            Err msg
+
+
+{-| Parse a typed expression: plural, select, or simple type. -}
+parseTypedExpression : String -> List Char -> List MessagePart -> Result String (List MessagePart)
+parseTypedExpression name chars acc =
+    case parseName chars [] of
+        Ok ( typeName, rest1 ) ->
+            case typeName of
+                "plural" ->
+                    parsePluralOrSelect name Cardinal (skipSpaces (skipComma rest1)) acc
+
+                "selectordinal" ->
+                    parsePluralOrSelect name Ordinal (skipSpaces (skipComma rest1)) acc
+
+                "select" ->
+                    parsePluralOrSelectRaw name (skipSpaces (skipComma rest1)) acc
+
+                _ ->
+                    skipToCloseBrace rest1 0 acc (Interpolation name)
+
+        Err msg ->
+            Err msg
+
+
+{-| Parse plural branches. -}
+parsePluralOrSelect : String -> PluralStyle -> List Char -> List MessagePart -> Result String (List MessagePart)
+parsePluralOrSelect name style chars acc =
+    case parseBranches chars Dict.empty of
+        Ok ( branches, rest ) ->
+            parseMessageParts rest (PluralPart name style branches :: acc)
+
+        Err msg ->
+            Err msg
+
+
+{-| Parse select branches. -}
+parsePluralOrSelectRaw : String -> List Char -> List MessagePart -> Result String (List MessagePart)
+parsePluralOrSelectRaw name chars acc =
+    case parseBranches chars Dict.empty of
+        Ok ( branches, rest ) ->
+            parseMessageParts rest (SelectPart name branches :: acc)
+
+        Err msg ->
+            Err msg
+
+
+{-| Parse branch key-value pairs until closing brace. -}
+parseBranches : List Char -> Dict String (List MessagePart) -> Result String ( Dict String (List MessagePart), List Char )
+parseBranches chars branches =
+    case skipSpaces chars of
+        '}' :: rest ->
+            Ok ( branches, rest )
+
+        [] ->
+            Err "Unexpected end of input in plural/select"
+
+        _ ->
+            case parseBranchKey (skipSpaces chars) [] of
+                Ok ( branchKey, rest1 ) ->
+                    case skipSpaces rest1 of
+                        '{' :: rest2 ->
+                            case parseBranchBody rest2 [] 0 of
+                                Ok ( bodyChars, rest3 ) ->
+                                    case parseMessageParts bodyChars [] of
+                                        Ok parts ->
+                                            parseBranches rest3 (Dict.insert branchKey parts branches)
+
+                                        Err msg ->
+                                            Err msg
+
+                                Err msg ->
+                                    Err msg
+
+                        _ ->
+                            Err ("Expected '{' after branch key: " ++ branchKey)
+
+                Err msg ->
+                    Err msg
+
+
+{-| Parse a branch key (e.g., "one", "other", "=0"). -}
+parseBranchKey : List Char -> List Char -> Result String ( String, List Char )
+parseBranchKey chars keyAcc =
+    case chars of
+        [] ->
+            if List.isEmpty keyAcc then
+                Err "Unexpected end of input parsing branch key"
+            else
+                Ok ( String.fromList (List.reverse keyAcc), [] )
+
+        ' ' :: rest ->
+            Ok ( String.fromList (List.reverse keyAcc), rest )
+
+        '{' :: _ ->
+            Ok ( String.fromList (List.reverse keyAcc), chars )
+
+        c :: rest ->
+            parseBranchKey rest (c :: keyAcc)
+
+
+{-| Parse the body of a branch between braces, handling nested braces. -}
+parseBranchBody : List Char -> List Char -> Int -> Result String ( List Char, List Char )
+parseBranchBody chars bodyAcc depth =
+    case chars of
+        [] ->
+            Err "Unexpected end of input in branch body"
+
+        '{' :: rest ->
+            parseBranchBody rest ('{' :: bodyAcc) (depth + 1)
+
+        '}' :: rest ->
+            if depth == 0 then
+                Ok ( List.reverse bodyAcc, rest )
+            else
+                parseBranchBody rest ('}' :: bodyAcc) (depth - 1)
+
+        c :: rest ->
+            parseBranchBody rest (c :: bodyAcc) depth
+
+
+{-| Parse a variable name or type name. -}
+parseName : List Char -> List Char -> Result String ( String, List Char )
+parseName chars nameAcc =
+    case chars of
+        [] ->
+            if List.isEmpty nameAcc then
+                Err "Unexpected end of input parsing name"
+            else
+                Ok ( String.fromList (List.reverse nameAcc), [] )
+
+        '}' :: _ ->
+            Ok ( String.fromList (List.reverse nameAcc), chars )
+
+        ',' :: _ ->
+            Ok ( String.fromList (List.reverse nameAcc), chars )
+
+        ' ' :: _ ->
+            Ok ( String.fromList (List.reverse nameAcc), chars )
+
+        c :: rest ->
+            parseName rest (c :: nameAcc)
+
+
+{-| Skip to the closing brace, handling nesting, and emit a part. -}
+skipToCloseBrace : List Char -> Int -> List MessagePart -> MessagePart -> Result String (List MessagePart)
+skipToCloseBrace chars depth acc part =
+    case chars of
+        [] ->
+            Err "Unexpected end of input"
+
+        '{' :: rest ->
+            skipToCloseBrace rest (depth + 1) acc part
+
+        '}' :: rest ->
+            if depth == 0 then
+                parseMessageParts rest (part :: acc)
+            else
+                skipToCloseBrace rest (depth - 1) acc part
+
+        _ :: rest ->
+            skipToCloseBrace rest depth acc part
+
+
+{-| Parse escaped content after a single quote. -}
+parseEscaped : List Char -> List Char -> List MessagePart -> Result String (List MessagePart)
+parseEscaped chars escAcc acc =
+    case chars of
+        [] ->
+            parseMessageParts [] (Literal (String.fromList (List.reverse escAcc)) :: acc)
+
+        '\'' :: rest ->
+            parseMessageParts rest (Literal (String.fromList (List.reverse escAcc)) :: acc)
+
+        c :: rest ->
+            parseEscaped rest (c :: escAcc) acc
+
+
+{-| Skip whitespace. -}
+skipSpaces : List Char -> List Char
+skipSpaces chars =
+    case chars of
+        ' ' :: rest -> skipSpaces rest
+        '\n' :: rest -> skipSpaces rest
+        '\t' :: rest -> skipSpaces rest
+        '\r' :: rest -> skipSpaces rest
+        _ -> chars
+
+
+{-| Skip an optional comma. -}
+skipComma : List Char -> List Char
+skipComma chars =
+    case chars of
+        ',' :: rest -> rest
+        _ -> chars
+
+
+{-| Compact adjacent Literal parts into one. -}
+compactLiterals : List MessagePart -> List MessagePart
+compactLiterals parts =
+    List.reverse (List.foldl compactStep [] parts)
+
+
+compactStep : MessagePart -> List MessagePart -> List MessagePart
+compactStep part acc =
+    case part of
+        Literal s1 ->
+            case acc of
+                (Literal s2) :: rest ->
+                    Literal (s2 ++ s1) :: rest
+
+                _ ->
+                    part :: acc
+
+        _ ->
+            part :: acc

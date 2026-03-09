@@ -1,0 +1,300 @@
+module Test.I18n exposing (main, tests)
+
+import Basics exposing (..)
+import Dict
+import I18n exposing (Locale(..), Key(..), Translations(..), Value(..), Config)
+import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
+import List
+import Maybe exposing (Maybe(..))
+import Result exposing (Result(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n"
+        [ localeTests
+        , keyTests
+        , translationTests
+        , configTests
+        , lookupTests
+        , interpolationTests
+        , negotiateTests
+        ]
+
+
+localeTests : Test
+localeTests =
+    describe "Locale"
+        [ test "valid locale" <|
+            \() ->
+                case I18n.locale "en-US" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        , test "simple locale" <|
+            \() ->
+                case I18n.locale "en" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        , test "empty locale is invalid" <|
+            \() ->
+                case I18n.locale "" of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "toString roundtrips" <|
+            \() ->
+                Expect.equal "en-US" (I18n.toString (Locale "en-US"))
+        , test "locale with region" <|
+            \() ->
+                case I18n.locale "zh-Hans-CN" of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected Just"
+        ]
+
+
+keyTests : Test
+keyTests =
+    describe "Key"
+        [ test "create key" <|
+            \() ->
+                Expect.equal "greeting" (I18n.keyToString (I18n.key "greeting"))
+        , test "dotted key" <|
+            \() ->
+                Expect.equal "errors.notFound" (I18n.keyToString (I18n.key "errors.notFound"))
+        ]
+
+
+sampleTranslations : Translations
+sampleTranslations =
+    I18n.fromList
+        [ ( "en"
+          , [ ( "greeting", "Hello!" )
+            , ( "farewell", "Goodbye!" )
+            , ( "welcome", "Welcome, {name}!" )
+            , ( "items", "{count, plural, one {# item} other {# items}}" )
+            ]
+          )
+        , ( "de"
+          , [ ( "greeting", "Hallo!" )
+            , ( "farewell", "Tschuess!" )
+            ]
+          )
+        , ( "fr"
+          , [ ( "greeting", "Bonjour!" )
+            ]
+          )
+        ]
+
+
+translationTests : Test
+translationTests =
+    describe "Translations"
+        [ test "empty translations" <|
+            \() ->
+                Expect.equal [] (I18n.availableLocales I18n.empty)
+        , test "fromList creates translations" <|
+            \() ->
+                Expect.equal 3 (List.length (I18n.availableLocales sampleTranslations))
+        , test "hasLocale for existing" <|
+            \() ->
+                Expect.equal True (I18n.hasLocale (Locale "en") sampleTranslations)
+        , test "hasLocale for missing" <|
+            \() ->
+                Expect.equal False (I18n.hasLocale (Locale "ja") sampleTranslations)
+        , test "hasKey for existing" <|
+            \() ->
+                Expect.equal True (I18n.hasKey (Locale "en") (Key "greeting") sampleTranslations)
+        , test "hasKey for missing key" <|
+            \() ->
+                Expect.equal False (I18n.hasKey (Locale "en") (Key "missing") sampleTranslations)
+        , test "hasKey for missing locale" <|
+            \() ->
+                Expect.equal False (I18n.hasKey (Locale "ja") (Key "greeting") sampleTranslations)
+        , test "addTranslation adds entry" <|
+            \() ->
+                let
+                    trans = I18n.addTranslation (Locale "en") (Key "new") "New!" I18n.empty
+                in
+                Expect.equal True (I18n.hasKey (Locale "en") (Key "new") trans)
+        , test "addLocale adds batch" <|
+            \() ->
+                let
+                    trans = I18n.addLocale (Locale "ja")
+                        [ ( Key "greeting", "Konnichiwa!" )
+                        , ( Key "farewell", "Sayonara!" )
+                        ]
+                        I18n.empty
+                in
+                Expect.equal True
+                    (I18n.hasKey (Locale "ja") (Key "greeting") trans
+                        && I18n.hasKey (Locale "ja") (Key "farewell") trans
+                    )
+        ]
+
+
+sampleConfig : Config
+sampleConfig =
+    I18n.config (Locale "en") (Locale "en") sampleTranslations
+
+
+configTests : Test
+configTests =
+    describe "Config"
+        [ test "config creates with locale" <|
+            \() ->
+                Expect.equal "en" (I18n.toString sampleConfig.locale)
+        , test "setLocale changes locale" <|
+            \() ->
+                let
+                    updated = I18n.setLocale (Locale "de") sampleConfig
+                in
+                Expect.equal "de" (I18n.toString updated.locale)
+        ]
+
+
+lookupTests : Test
+lookupTests =
+    describe "Translation Lookup"
+        [ test "t finds translation" <|
+            \() ->
+                Expect.equal "Hello!" (I18n.t sampleConfig (I18n.key "greeting"))
+        , test "t falls back to fallback locale" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "fr") (Locale "en") sampleTranslations
+                in
+                Expect.equal "Goodbye!" (I18n.t cfg (I18n.key "farewell"))
+        , test "t falls back to key string" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "fr") (Locale "fr") sampleTranslations
+                in
+                Expect.equal "farewell" (I18n.t cfg (I18n.key "farewell"))
+        , test "t with German locale" <|
+            \() ->
+                let
+                    cfg = I18n.setLocale (Locale "de") sampleConfig
+                in
+                Expect.equal "Hallo!" (I18n.t cfg (I18n.key "greeting"))
+        , test "tWith overrides locale" <|
+            \() ->
+                Expect.equal "Hallo!" (I18n.tWith sampleConfig (Locale "de") (I18n.key "greeting"))
+        , test "tWith with fallback" <|
+            \() ->
+                Expect.equal "Goodbye!" (I18n.tWith sampleConfig (Locale "fr") (I18n.key "farewell"))
+        , test "t with missing locale falls back" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "ja") (Locale "en") sampleTranslations
+                in
+                Expect.equal "Hello!" (I18n.t cfg (I18n.key "greeting"))
+        , test "t with both missing locales returns key" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "ja") (Locale "ko") sampleTranslations
+                in
+                Expect.equal "greeting" (I18n.t cfg (I18n.key "greeting"))
+        ]
+
+
+interpolationTests : Test
+interpolationTests =
+    describe "Interpolation"
+        [ test "tf with simple variable" <|
+            \() ->
+                Expect.equal "Welcome, Alice!"
+                    (I18n.tf sampleConfig (I18n.key "welcome") [ ( "name", StringValue "Alice" ) ])
+        , test "tf with plural other" <|
+            \() ->
+                Expect.equal "5 items"
+                    (I18n.tf sampleConfig (I18n.key "items") [ ( "count", NumberValue 5 ) ])
+        , test "tf with plural one" <|
+            \() ->
+                Expect.equal "1 item"
+                    (I18n.tf sampleConfig (I18n.key "items") [ ( "count", NumberValue 1 ) ])
+        , test "tf with missing key returns key" <|
+            \() ->
+                Expect.equal "missing" (I18n.tf sampleConfig (I18n.key "missing") [])
+        , test "tf with no values" <|
+            \() ->
+                Expect.equal "Hello!" (I18n.tf sampleConfig (I18n.key "greeting") [])
+        ]
+
+
+negotiateTests : Test
+negotiateTests =
+    describe "Negotiate"
+        [ test "exact match" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "en-US" ]
+                        [ Locale "en-US", Locale "de-DE" ]
+                in
+                case result of
+                    Just (Locale "en-US") -> Expect.pass
+                    _ -> Expect.fail "Expected Just en-US"
+        , test "language-only match" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "de-AT" ]
+                        [ Locale "en-US", Locale "de-DE" ]
+                in
+                case result of
+                    Just (Locale "de-DE") -> Expect.pass
+                    _ -> Expect.fail "Expected Just de-DE"
+        , test "no match returns Nothing" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "ja" ]
+                        [ Locale "en-US", Locale "de-DE" ]
+                in
+                case result of
+                    Nothing -> Expect.pass
+                    _ -> Expect.fail "Expected Nothing"
+        , test "empty preferred returns Nothing" <|
+            \() ->
+                let
+                    result = I18n.negotiate [] [ Locale "en-US" ]
+                in
+                case result of
+                    Nothing -> Expect.pass
+                    _ -> Expect.fail "Expected Nothing"
+        , test "empty available returns Nothing" <|
+            \() ->
+                let
+                    result = I18n.negotiate [ Locale "en" ] []
+                in
+                case result of
+                    Nothing -> Expect.pass
+                    _ -> Expect.fail "Expected Nothing"
+        , test "second preference matches" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "ja", Locale "en" ]
+                        [ Locale "en-US", Locale "de-DE" ]
+                in
+                case result of
+                    Just (Locale "en-US") -> Expect.pass
+                    _ -> Expect.fail "Expected Just en-US"
+        , test "case insensitive match" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "EN-us" ]
+                        [ Locale "en-US" ]
+                in
+                case result of
+                    Just _ -> Expect.pass
+                    Nothing -> Expect.fail "Expected a match"
+        ]

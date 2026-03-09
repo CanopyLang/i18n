@@ -1,0 +1,260 @@
+module I18n.Bidi exposing
+    ( Direction(..)
+    , LogicalAlignment(..)
+    , LogicalEdge(..)
+    , direction
+    , isRtl
+    , dirAttr
+    , resolveAlignment
+    , resolveEdge
+    , marginInlineStart
+    , marginInlineEnd
+    , paddingInlineStart
+    , paddingInlineEnd
+    , bdi
+    , bdo
+    )
+
+
+{-| Bidirectional text support for internationalized applications.
+
+Provides direction detection from locale, layout helpers that resolve
+logical directions (start/end) to physical directions (left/right)
+based on the text direction, and HTML elements for bidi isolation.
+
+# Direction Detection
+@docs Direction, direction, isRtl, dirAttr
+
+# Logical Layout
+@docs LogicalAlignment, LogicalEdge, resolveAlignment, resolveEdge
+
+# Style Helpers
+@docs marginInlineStart, marginInlineEnd, paddingInlineStart, paddingInlineEnd
+
+# HTML Elements
+@docs bdi, bdo
+
+-}
+
+
+import Basics exposing (..)
+import Html
+import Html.Attributes
+import List
+import Maybe exposing (Maybe(..))
+import Set
+import String exposing (String)
+
+
+{-| Text direction. -}
+type Direction
+    = LeftToRight
+    | RightToLeft
+
+
+{-| Logical alignment for bidirectional layouts.
+Use InlineStart/InlineEnd instead of Left/Right to support
+both LTR and RTL layouts correctly.
+-}
+type LogicalAlignment
+    = InlineStart
+    | InlineEnd
+    | Center
+
+
+{-| Logical edge for margins, paddings, borders. -}
+type LogicalEdge
+    = InlineStartEdge
+    | InlineEndEdge
+    | BlockStartEdge
+    | BlockEndEdge
+
+
+{-| Set of RTL language codes. These are languages written right-to-left.
+This is a well-known, stable list from the Unicode CLDR data.
+-}
+rtlLanguages : Set.Set String
+rtlLanguages =
+    Set.fromList
+        [ "ar", "arc", "dv", "fa", "ha", "he"
+        , "khw", "ks", "ku", "ps", "ur", "yi"
+        , "sd", "ug", "bal", "bcc", "bqi"
+        , "ckb", "glk", "lrc", "mzn", "pnb"
+        , "syr"
+        ]
+
+
+{-| Extract the language code from a locale string.
+"en-US" becomes "en", "ar" stays "ar".
+-}
+extractLanguage : String -> String
+extractLanguage localeStr =
+    case String.split "-" localeStr of
+        lang :: _ ->
+            String.toLower lang
+
+        [] ->
+            localeStr
+
+
+{-| Determine the text direction for a locale string.
+
+    direction "ar" == RightToLeft
+    direction "en" == LeftToRight
+    direction "he-IL" == RightToLeft
+
+-}
+direction : String -> Direction
+direction localeStr =
+    if Set.member (extractLanguage localeStr) rtlLanguages then
+        RightToLeft
+    else
+        LeftToRight
+
+
+{-| Check if a locale string represents a right-to-left language.
+
+    isRtl "ar" == True
+    isRtl "en" == False
+
+-}
+isRtl : String -> Bool
+isRtl localeStr =
+    case direction localeStr of
+        RightToLeft ->
+            True
+
+        LeftToRight ->
+            False
+
+
+{-| Generate an HTML dir attribute for the given locale string.
+
+    dirAttr "ar" == Html.Attributes.attribute "dir" "rtl"
+    dirAttr "en" == Html.Attributes.attribute "dir" "ltr"
+
+-}
+dirAttr : String -> Html.Attribute msg
+dirAttr localeStr =
+    Html.Attributes.attribute "dir" (directionToString (direction localeStr))
+
+
+{-| Convert a Direction to its HTML attribute value. -}
+directionToString : Direction -> String
+directionToString dir =
+    case dir of
+        LeftToRight ->
+            "ltr"
+
+        RightToLeft ->
+            "rtl"
+
+
+{-| Resolve a logical alignment to a physical alignment based on direction.
+
+    resolveAlignment LeftToRight InlineStart == "left"
+    resolveAlignment RightToLeft InlineStart == "right"
+    resolveAlignment LeftToRight InlineEnd == "right"
+    resolveAlignment RightToLeft InlineEnd == "left"
+
+-}
+resolveAlignment : Direction -> LogicalAlignment -> String
+resolveAlignment dir alignment =
+    case alignment of
+        InlineStart ->
+            case dir of
+                LeftToRight -> "left"
+                RightToLeft -> "right"
+
+        InlineEnd ->
+            case dir of
+                LeftToRight -> "right"
+                RightToLeft -> "left"
+
+        Center ->
+            "center"
+
+
+{-| Resolve a logical edge to a physical edge based on direction.
+
+    resolveEdge LeftToRight InlineStartEdge == "left"
+    resolveEdge RightToLeft InlineStartEdge == "right"
+
+-}
+resolveEdge : Direction -> LogicalEdge -> String
+resolveEdge dir edge =
+    case edge of
+        InlineStartEdge ->
+            case dir of
+                LeftToRight -> "left"
+                RightToLeft -> "right"
+
+        InlineEndEdge ->
+            case dir of
+                LeftToRight -> "right"
+                RightToLeft -> "left"
+
+        BlockStartEdge ->
+            "top"
+
+        BlockEndEdge ->
+            "bottom"
+
+
+{-| Generate a style attribute for a logical margin on the inline start side.
+
+    marginInlineStart "en" "1rem"
+    -- produces style "margin-left" "1rem" for LTR
+    -- produces style "margin-right" "1rem" for RTL
+
+-}
+marginInlineStart : String -> String -> Html.Attribute msg
+marginInlineStart localeStr value =
+    logicalStyle "margin" InlineStartEdge localeStr value
+
+
+{-| Generate a style attribute for a logical margin on the inline end side. -}
+marginInlineEnd : String -> String -> Html.Attribute msg
+marginInlineEnd localeStr value =
+    logicalStyle "margin" InlineEndEdge localeStr value
+
+
+{-| Generate a style attribute for a logical padding on the inline start side. -}
+paddingInlineStart : String -> String -> Html.Attribute msg
+paddingInlineStart localeStr value =
+    logicalStyle "padding" InlineStartEdge localeStr value
+
+
+{-| Generate a style attribute for a logical padding on the inline end side. -}
+paddingInlineEnd : String -> String -> Html.Attribute msg
+paddingInlineEnd localeStr value =
+    logicalStyle "padding" InlineEndEdge localeStr value
+
+
+{-| Internal helper to build a logical style attribute. -}
+logicalStyle : String -> LogicalEdge -> String -> String -> Html.Attribute msg
+logicalStyle prop edge localeStr value =
+    let
+        dir = direction localeStr
+        side = resolveEdge dir edge
+    in
+    Html.Attributes.style (prop ++ "-" ++ side) value
+
+
+{-| Wrap content in a bdi element for bidirectional isolation.
+The bdi element tells the browser's bidirectional algorithm to treat
+the text in isolation from its surrounding text.
+-}
+bdi : List (Html.Attribute msg) -> List (Html.Html msg) -> Html.Html msg
+bdi =
+    Html.node "bdi"
+
+
+{-| Wrap content in a bdo element with explicit direction override.
+The bdo element overrides the current directionality of text.
+-}
+bdo : Direction -> List (Html.Attribute msg) -> List (Html.Html msg) -> Html.Html msg
+bdo dir attrs children =
+    Html.node "bdo"
+        (Html.Attributes.attribute "dir" (directionToString dir) :: attrs)
+        children

@@ -1,0 +1,211 @@
+module Test.DateTimeExtra exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.DateTime exposing
+    ( DateStyle(..)
+    , TimeStyle(..)
+    , TextWidth(..)
+    , NumericWidth(..)
+    , MonthWidth(..)
+    , TimeZoneStyle(..)
+    , RelativeTimeUnit(..)
+    , RelativeTimeStyle(..)
+    , RelativeTimeNumeric(..)
+    )
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+import Time
+
+
+main : Test
+main =
+    tests
+
+
+samplePosix : Time.Posix
+samplePosix =
+    Time.millisToPosix 1709856000000
+
+
+tests : Test
+tests =
+    describe "I18n.DateTime Extra"
+        [ formatterOptionTests
+        , relativeStyleTests
+        ]
+
+
+formatterOptionTests : Test
+formatterOptionTests =
+    describe "formatter options"
+        [ test "with weekday" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | weekday = Just TextLong }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with era" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | era = Just TextShort, year = Just Numeric, month = Just MonthShort, day = Just Numeric }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should contain AD" (String.length result > 0)
+        , test "with hour12 true" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | hour = Just Numeric, minute = Just TwoDigit, hour12 = Just True }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with hour12 false" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | hour = Just TwoDigit, minute = Just TwoDigit, hour12 = Just False }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with timeZone" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | dateStyle = Just ShortDate, timeZone = Just "UTC" }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with second" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | hour = Just Numeric, minute = Just TwoDigit, second = Just TwoDigit }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with timeZoneName short" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | hour = Just Numeric, timeZoneName = Just TimeZoneShort }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with month two digit" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | month = Just MonthTwoDigit, day = Just TwoDigit }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with month narrow" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | month = Just MonthNarrow }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with weekday narrow" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | weekday = Just TextNarrow }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "with weekday short" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | weekday = Just TextShort }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "full date style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" (Just FullDate) Nothing
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "medium date style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" (Just MediumDate) Nothing
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "short date style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" (Just ShortDate) Nothing
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "full time style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" Nothing (Just FullTime)
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "long time style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" Nothing (Just LongTime)
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "medium time style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" Nothing (Just MediumTime)
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should format" (String.length result > 0)
+        ]
+
+
+relativeStyleTests : Test
+relativeStyleTests =
+    describe "relative time styles"
+        [ test "short style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.relativeFormatter "en" RelativeShort Always
+                    result = I18n.DateTime.formatRelative f -3 Hours
+                in
+                Expect.true "should contain hr" (String.length result > 0)
+        , test "narrow style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.relativeFormatter "en" RelativeNarrow Always
+                    result = I18n.DateTime.formatRelative f -3 Hours
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "auto numeric" <|
+            \() ->
+                let
+                    f = I18n.DateTime.relativeFormatter "en" RelativeLong Auto
+                    result = I18n.DateTime.formatRelative f -1 Days
+                in
+                Expect.true "should format" (String.length result > 0)
+        ]

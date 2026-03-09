@@ -1,0 +1,149 @@
+module I18n.Plural exposing
+    ( PluralCategory(..)
+    , PluralType(..)
+    , PluralRules
+    , rules
+    , select
+    , cardinal
+    , ordinal
+    , categoryToString
+    )
+
+
+{-| Pluralization rules via the Intl.PluralRules API.
+
+Determines the CLDR plural category (zero/one/two/few/many/other) for
+a number in a given locale. English uses only One and Other; Arabic
+uses all six; Japanese uses only Other.
+
+Used internally by the ICU MessageFormat formatter but also exposed
+for direct use when building custom plural-aware displays.
+
+# Plural Rules
+@docs PluralRules, PluralType, rules, select
+
+# Convenience
+@docs cardinal, ordinal
+
+# Categories
+@docs PluralCategory, categoryToString
+
+-}
+
+
+import Basics exposing (..)
+import String exposing (String)
+
+
+foreign import javascript "external/plural.js" as PluralFFI
+
+
+{-| CLDR plural categories. Every locale maps any number to exactly
+one of these categories. English uses only One and Other; Arabic
+uses all six; Japanese uses only Other.
+-}
+type PluralCategory
+    = Zero
+    | One
+    | Two
+    | Few
+    | Many
+    | Other
+
+
+{-| Whether to use cardinal (1 item, 2 items) or ordinal (1st, 2nd) rules. -}
+type PluralType
+    = PluralCardinal
+    | PluralOrdinal
+
+
+{-| An opaque, reusable plural rules instance. Wraps an
+Intl.PluralRules JavaScript object for performance.
+-}
+type PluralRules
+    = PluralRules
+
+
+{-| Create reusable plural rules for a locale.
+
+    rules "en" PluralCardinal
+    rules "ar" PluralOrdinal
+
+-}
+rules : String -> PluralType -> PluralRules
+rules localeStr pluralType =
+    PluralFFI.createRules localeStr (pluralTypeToString pluralType)
+
+
+{-| Determine the plural category for a number using the given rules.
+
+    select (rules "en" PluralCardinal) 1 == One
+    select (rules "en" PluralCardinal) 5 == Other
+
+-}
+select : PluralRules -> Float -> PluralCategory
+select pluralRules num =
+    stringToCategory (PluralFFI.selectCategory pluralRules num)
+
+
+{-| Convenience: get the cardinal plural category for a number.
+
+    cardinal "en" 1 == One
+    cardinal "en" 0 == Other
+    cardinal "en" 5 == Other
+
+-}
+cardinal : String -> Float -> PluralCategory
+cardinal localeStr num =
+    select (rules localeStr PluralCardinal) num
+
+
+{-| Convenience: get the ordinal plural category for a number.
+
+    ordinal "en" 1 == One   -- "1st"
+    ordinal "en" 2 == Two   -- "2nd"
+    ordinal "en" 3 == Few   -- "3rd"
+    ordinal "en" 4 == Other -- "4th"
+
+-}
+ordinal : String -> Float -> PluralCategory
+ordinal localeStr num =
+    select (rules localeStr PluralOrdinal) num
+
+
+{-| Convert a PluralCategory to its string name.
+Used for ICU MessageFormat matching.
+
+    categoryToString One == "one"
+    categoryToString Other == "other"
+
+-}
+categoryToString : PluralCategory -> String
+categoryToString cat =
+    case cat of
+        Zero -> "zero"
+        One -> "one"
+        Two -> "two"
+        Few -> "few"
+        Many -> "many"
+        Other -> "other"
+
+
+{-| Convert a PluralType to its Intl.PluralRules type string. -}
+pluralTypeToString : PluralType -> String
+pluralTypeToString pt =
+    case pt of
+        PluralCardinal -> "cardinal"
+        PluralOrdinal -> "ordinal"
+
+
+{-| Convert a string from Intl.PluralRules to a PluralCategory. -}
+stringToCategory : String -> PluralCategory
+stringToCategory str =
+    case str of
+        "zero" -> Zero
+        "one" -> One
+        "two" -> Two
+        "few" -> Few
+        "many" -> Many
+        _ -> Other

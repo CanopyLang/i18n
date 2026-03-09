@@ -1,0 +1,62 @@
+// Canopy I18n.Number FFI -- Intl.NumberFormat wrapper
+//
+// Imported in I18n/Number.can via:
+//   foreign import javascript "external/number.js" as NumberFFI
+
+
+/**
+ * Create a reusable Intl.NumberFormat instance.
+ * Takes a locale string and an options object as a list of key-value pairs.
+ *
+ * @canopy-type String -> List (String, String) -> NumberFormatter
+ * @name createFormatter
+ */
+var createFormatter = F2(function(locale, optionsList)
+{
+    var options = {};
+    while (optionsList.b)
+    {
+        var pair = optionsList.a;
+        var key = pair.a;
+        var val = pair.b;
+        if (val === "true") { options[key] = true; }
+        else if (val === "false") { options[key] = false; }
+        else if (!isNaN(Number(val)) && val !== "") { options[key] = Number(val); }
+        else { options[key] = val; }
+        optionsList = optionsList.b;
+    }
+    try
+    {
+        return new Intl.NumberFormat(locale, options);
+    }
+    catch (e)
+    {
+        return new Intl.NumberFormat("en", {});
+    }
+});
+
+
+/**
+ * Format a float using a NumberFormat instance.
+ *
+ * @canopy-type NumberFormatter -> Float -> String
+ * @name formatFloat
+ */
+var formatFloat = F2(function(formatter, value)
+{
+    try { return formatter.format(value); }
+    catch (e) { return String(value); }
+});
+
+
+/**
+ * Format an integer using a NumberFormat instance.
+ *
+ * @canopy-type NumberFormatter -> Int -> String
+ * @name formatInt
+ */
+var formatInt = F2(function(formatter, value)
+{
+    try { return formatter.format(value); }
+    catch (e) { return String(value); }
+});

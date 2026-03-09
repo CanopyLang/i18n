@@ -1,0 +1,173 @@
+module Test.Bidi exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.Bidi exposing (Direction(..), LogicalAlignment(..), LogicalEdge(..))
+import List
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n.Bidi"
+        [ directionTests
+        , isRtlTests
+        , resolveAlignmentTests
+        , resolveEdgeTests
+        ]
+
+
+directionTests : Test
+directionTests =
+    describe "direction"
+        [ test "English is LTR" <|
+            \() ->
+                case I18n.Bidi.direction "en" of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "Arabic is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "ar" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Hebrew is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "he" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Farsi is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "fa" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Urdu is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "ur" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Japanese is LTR" <|
+            \() ->
+                case I18n.Bidi.direction "ja" of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "German is LTR" <|
+            \() ->
+                case I18n.Bidi.direction "de" of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "Arabic with region is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "ar-EG" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Hebrew with region is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "he-IL" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "English with region is LTR" <|
+            \() ->
+                case I18n.Bidi.direction "en-US" of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "Pashto is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "ps" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Kurdish is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "ku" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Sindhi is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "sd" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Divehi is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "dv" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Yiddish is RTL" <|
+            \() ->
+                case I18n.Bidi.direction "yi" of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        ]
+
+
+isRtlTests : Test
+isRtlTests =
+    describe "isRtl"
+        [ test "Arabic is RTL" <|
+            \() -> Expect.equal True (I18n.Bidi.isRtl "ar")
+        , test "English is not RTL" <|
+            \() -> Expect.equal False (I18n.Bidi.isRtl "en")
+        , test "Hebrew is RTL" <|
+            \() -> Expect.equal True (I18n.Bidi.isRtl "he")
+        , test "French is not RTL" <|
+            \() -> Expect.equal False (I18n.Bidi.isRtl "fr")
+        ]
+
+
+resolveAlignmentTests : Test
+resolveAlignmentTests =
+    describe "resolveAlignment"
+        [ test "LTR InlineStart = left" <|
+            \() ->
+                Expect.equal "left" (I18n.Bidi.resolveAlignment LeftToRight InlineStart)
+        , test "LTR InlineEnd = right" <|
+            \() ->
+                Expect.equal "right" (I18n.Bidi.resolveAlignment LeftToRight InlineEnd)
+        , test "RTL InlineStart = right" <|
+            \() ->
+                Expect.equal "right" (I18n.Bidi.resolveAlignment RightToLeft InlineStart)
+        , test "RTL InlineEnd = left" <|
+            \() ->
+                Expect.equal "left" (I18n.Bidi.resolveAlignment RightToLeft InlineEnd)
+        , test "LTR Center = center" <|
+            \() ->
+                Expect.equal "center" (I18n.Bidi.resolveAlignment LeftToRight Center)
+        , test "RTL Center = center" <|
+            \() ->
+                Expect.equal "center" (I18n.Bidi.resolveAlignment RightToLeft Center)
+        ]
+
+
+resolveEdgeTests : Test
+resolveEdgeTests =
+    describe "resolveEdge"
+        [ test "LTR InlineStartEdge = left" <|
+            \() ->
+                Expect.equal "left" (I18n.Bidi.resolveEdge LeftToRight InlineStartEdge)
+        , test "LTR InlineEndEdge = right" <|
+            \() ->
+                Expect.equal "right" (I18n.Bidi.resolveEdge LeftToRight InlineEndEdge)
+        , test "RTL InlineStartEdge = right" <|
+            \() ->
+                Expect.equal "right" (I18n.Bidi.resolveEdge RightToLeft InlineStartEdge)
+        , test "RTL InlineEndEdge = left" <|
+            \() ->
+                Expect.equal "left" (I18n.Bidi.resolveEdge RightToLeft InlineEndEdge)
+        , test "BlockStartEdge = top" <|
+            \() ->
+                Expect.equal "top" (I18n.Bidi.resolveEdge LeftToRight BlockStartEdge)
+        , test "BlockEndEdge = bottom" <|
+            \() ->
+                Expect.equal "bottom" (I18n.Bidi.resolveEdge LeftToRight BlockEndEdge)
+        , test "RTL BlockStartEdge = top" <|
+            \() ->
+                Expect.equal "top" (I18n.Bidi.resolveEdge RightToLeft BlockStartEdge)
+        , test "RTL BlockEndEdge = bottom" <|
+            \() ->
+                Expect.equal "bottom" (I18n.Bidi.resolveEdge RightToLeft BlockEndEdge)
+        ]

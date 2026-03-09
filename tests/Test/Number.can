@@ -1,0 +1,214 @@
+module Test.Number exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.Number exposing
+    ( NumberStyle(..)
+    , CurrencyCode(..)
+    , CurrencyDisplay(..)
+    , UnitType(..)
+    , UnitDisplay(..)
+    , Notation(..)
+    , CompactDisplay(..)
+    , SignDisplay(..)
+    , NumberFormatter
+    , NumberOptions
+    )
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n.Number"
+        [ defaultOptionsTests
+        , formatterTests
+        , formatTests
+        , currencyTests
+        , percentTests
+        , compactTests
+        , typeConstructorTests
+        ]
+
+
+defaultOptionsTests : Test
+defaultOptionsTests =
+    describe "defaultOptions"
+        [ test "useGrouping is True" <|
+            \() ->
+                Expect.equal True I18n.Number.defaultOptions.useGrouping
+        , test "minimumFractionDigits is Nothing" <|
+            \() ->
+                case I18n.Number.defaultOptions.minimumFractionDigits of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "maximumFractionDigits is Nothing" <|
+            \() ->
+                case I18n.Number.defaultOptions.maximumFractionDigits of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "minimumIntegerDigits is Nothing" <|
+            \() ->
+                case I18n.Number.defaultOptions.minimumIntegerDigits of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "minimumSignificantDigits is Nothing" <|
+            \() ->
+                case I18n.Number.defaultOptions.minimumSignificantDigits of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "maximumSignificantDigits is Nothing" <|
+            \() ->
+                case I18n.Number.defaultOptions.maximumSignificantDigits of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        ]
+
+
+formatterTests : Test
+formatterTests =
+    describe "formatter"
+        [ test "basic formatter formats" <|
+            \() ->
+                let
+                    result = I18n.Number.formatNumber "en-US" 1234.5
+                in
+                Expect.true "should contain 1" (String.contains "1" result)
+        , test "formatInteger works" <|
+            \() ->
+                let
+                    result = I18n.Number.formatInteger "en-US" 1234
+                in
+                Expect.true "should contain digits" (String.length result > 0)
+        ]
+
+
+formatTests : Test
+formatTests =
+    describe "format"
+        [ test "format with formatter" <|
+            \() ->
+                let
+                    f = I18n.Number.formatter "en-US"
+                    result = I18n.Number.format f 42.5
+                in
+                Expect.true "should contain 42" (String.contains "42" result)
+        , test "formatInt with formatter" <|
+            \() ->
+                let
+                    f = I18n.Number.formatter "en-US"
+                    result = I18n.Number.formatInt f 42
+                in
+                Expect.true "should contain 42" (String.contains "42" result)
+        , test "formatterWith decimal" <|
+            \() ->
+                let
+                    f = I18n.Number.formatterWith "en-US" Decimal
+                    result = I18n.Number.format f 1234.56
+                in
+                Expect.true "should format number" (String.length result > 0)
+        , test "formatterWithOptions" <|
+            \() ->
+                let
+                    opts = { minimumFractionDigits = Just 2
+                           , maximumFractionDigits = Just 2
+                           , minimumIntegerDigits = Nothing
+                           , minimumSignificantDigits = Nothing
+                           , maximumSignificantDigits = Nothing
+                           , useGrouping = True
+                           }
+                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard opts
+                    result = I18n.Number.format f 1234.5
+                in
+                Expect.true "should format" (String.length result > 0)
+        ]
+
+
+currencyTests : Test
+currencyTests =
+    describe "currency"
+        [ test "formatCurrency USD" <|
+            \() ->
+                let
+                    result = I18n.Number.formatCurrency "en-US" (I18n.Number.currencyCode "USD") 42.99
+                in
+                Expect.true "should contain $" (String.contains "$" result)
+        , test "formatCurrency EUR" <|
+            \() ->
+                let
+                    result = I18n.Number.formatCurrency "de-DE" (I18n.Number.currencyCode "EUR") 42.99
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "currencyCode constructor" <|
+            \() ->
+                let
+                    (CurrencyCode code) = I18n.Number.currencyCode "JPY"
+                in
+                Expect.equal "JPY" code
+        ]
+
+
+percentTests : Test
+percentTests =
+    describe "percent"
+        [ test "formatPercent" <|
+            \() ->
+                let
+                    result = I18n.Number.formatPercent "en-US" 0.75
+                in
+                Expect.true "should contain 75" (String.contains "75" result)
+        ]
+
+
+compactTests : Test
+compactTests =
+    describe "compact"
+        [ test "formatCompact large number" <|
+            \() ->
+                let
+                    result = I18n.Number.formatCompact "en-US" 1500000
+                in
+                Expect.true "should be shorter than full number" (String.length result < 10)
+        ]
+
+
+typeConstructorTests : Test
+typeConstructorTests =
+    describe "type constructors"
+        [ test "CurrencyDisplay variants" <|
+            \() ->
+                let
+                    displays = [ CurrencySymbol, CurrencyNarrowSymbol, CurrencyCodeDisplay, CurrencyName ]
+                in
+                Expect.equal 4 (List.length displays)
+        , test "UnitDisplay variants" <|
+            \() ->
+                let
+                    displays = [ UnitLong, UnitShort, UnitNarrow ]
+                in
+                Expect.equal 3 (List.length displays)
+        , test "Notation variants" <|
+            \() ->
+                let
+                    notations = [ Standard, Scientific, Engineering, Compact CompactLong, Compact CompactShort ]
+                in
+                Expect.equal 5 (List.length notations)
+        , test "SignDisplay variants" <|
+            \() ->
+                let
+                    signs = [ SignAuto, SignNever, SignAlways, SignExceptZero ]
+                in
+                Expect.equal 4 (List.length signs)
+        , test "unitType constructor" <|
+            \() ->
+                let
+                    (UnitType u) = I18n.Number.unitType "kilometer"
+                in
+                Expect.equal "kilometer" u
+        ]

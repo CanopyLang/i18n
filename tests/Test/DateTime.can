@@ -1,0 +1,251 @@
+module Test.DateTime exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.DateTime exposing
+    ( DateStyle(..)
+    , TimeStyle(..)
+    , TextWidth(..)
+    , NumericWidth(..)
+    , MonthWidth(..)
+    , TimeZoneStyle(..)
+    , RelativeTimeUnit(..)
+    , RelativeTimeStyle(..)
+    , RelativeTimeNumeric(..)
+    , DateTimeFormatter
+    , RelativeTimeFormatter
+    , DateTimeOptions
+    )
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+import Time
+
+
+main : Test
+main =
+    tests
+
+
+samplePosix : Time.Posix
+samplePosix =
+    Time.millisToPosix 1709856000000
+
+
+tests : Test
+tests =
+    describe "I18n.DateTime"
+        [ defaultOptionsTests
+        , formatterTests
+        , convenienceTests
+        , relativeTimeTests
+        , typeConstructorTests
+        ]
+
+
+defaultOptionsTests : Test
+defaultOptionsTests =
+    describe "defaultOptions"
+        [ test "dateStyle is Nothing" <|
+            \() ->
+                case I18n.DateTime.defaultOptions.dateStyle of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "timeStyle is Nothing" <|
+            \() ->
+                case I18n.DateTime.defaultOptions.timeStyle of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "timeZone is Nothing" <|
+            \() ->
+                case I18n.DateTime.defaultOptions.timeZone of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        , test "hour12 is Nothing" <|
+            \() ->
+                case I18n.DateTime.defaultOptions.hour12 of
+                    Nothing -> Expect.pass
+                    Just _ -> Expect.fail "Expected Nothing"
+        ]
+
+
+formatterTests : Test
+formatterTests =
+    describe "formatter"
+        [ test "basic formatter formats" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatter "en-US"
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatterWith date style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" (Just LongDate) Nothing
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatterWith time style" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" Nothing (Just ShortTime)
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatterWith both styles" <|
+            \() ->
+                let
+                    f = I18n.DateTime.formatterWith "en-US" (Just ShortDate) (Just ShortTime)
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatterWithOptions" <|
+            \() ->
+                let
+                    opts = I18n.DateTime.defaultOptions
+                    dtOpts = { opts | year = Just Numeric, month = Just MonthLong, day = Just Numeric }
+                    f = I18n.DateTime.formatterWithOptions "en-US" dtOpts
+                    result = I18n.DateTime.format f samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        ]
+
+
+convenienceTests : Test
+convenienceTests =
+    describe "convenience"
+        [ test "formatDate" <|
+            \() ->
+                let
+                    result = I18n.DateTime.formatDate "en-US" samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatTime" <|
+            \() ->
+                let
+                    result = I18n.DateTime.formatTime "en-US" samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        , test "formatDateTime" <|
+            \() ->
+                let
+                    result = I18n.DateTime.formatDateTime "en-US" samplePosix
+                in
+                Expect.true "should produce output" (String.length result > 0)
+        ]
+
+
+relativeTimeTests : Test
+relativeTimeTests =
+    describe "relativeTime"
+        [ test "relativeTime past" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" -3 Hours
+                in
+                Expect.true "should contain hours" (String.contains "hour" result)
+        , test "relativeTime future" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" 2 Days
+                in
+                Expect.true "should contain day" (String.contains "day" result)
+        , test "formatRelative with formatter" <|
+            \() ->
+                let
+                    f = I18n.DateTime.relativeFormatter "en" RelativeLong Always
+                    result = I18n.DateTime.formatRelative f -1 Days
+                in
+                Expect.true "should contain day" (String.contains "day" result)
+        , test "relativeTime seconds" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" -30 Seconds
+                in
+                Expect.true "should contain second" (String.contains "second" result)
+        , test "relativeTime minutes" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" 5 Minutes
+                in
+                Expect.true "should contain minute" (String.contains "minute" result)
+        , test "relativeTime weeks" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" -2 Weeks
+                in
+                Expect.true "should contain week" (String.contains "week" result)
+        , test "relativeTime months" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" 3 Months
+                in
+                Expect.true "should contain month" (String.contains "month" result)
+        , test "relativeTime years" <|
+            \() ->
+                let
+                    result = I18n.DateTime.relativeTime "en" -1 Years
+                in
+                Expect.true "should contain year" (String.contains "year" result)
+        ]
+
+
+typeConstructorTests : Test
+typeConstructorTests =
+    describe "type constructors"
+        [ test "DateStyle variants" <|
+            \() ->
+                let
+                    styles = [ FullDate, LongDate, MediumDate, ShortDate ]
+                in
+                Expect.equal 4 (List.length styles)
+        , test "TimeStyle variants" <|
+            \() ->
+                let
+                    styles = [ FullTime, LongTime, MediumTime, ShortTime ]
+                in
+                Expect.equal 4 (List.length styles)
+        , test "TextWidth variants" <|
+            \() ->
+                let
+                    widths = [ TextLong, TextShort, TextNarrow ]
+                in
+                Expect.equal 3 (List.length widths)
+        , test "NumericWidth variants" <|
+            \() ->
+                let
+                    widths = [ Numeric, TwoDigit ]
+                in
+                Expect.equal 2 (List.length widths)
+        , test "MonthWidth variants" <|
+            \() ->
+                let
+                    widths = [ MonthNumeric, MonthTwoDigit, MonthLong, MonthShort, MonthNarrow ]
+                in
+                Expect.equal 5 (List.length widths)
+        , test "TimeZoneStyle variants" <|
+            \() ->
+                let
+                    styles = [ TimeZoneLong, TimeZoneShort, TimeZoneShortOffset, TimeZoneLongOffset, TimeZoneShortGeneric, TimeZoneLongGeneric ]
+                in
+                Expect.equal 6 (List.length styles)
+        , test "RelativeTimeUnit variants" <|
+            \() ->
+                let
+                    units = [ Seconds, Minutes, Hours, Days, Weeks, Months, Years ]
+                in
+                Expect.equal 7 (List.length units)
+        , test "RelativeTimeStyle variants" <|
+            \() ->
+                let
+                    styles = [ RelativeLong, RelativeShort, RelativeNarrow ]
+                in
+                Expect.equal 3 (List.length styles)
+        , test "RelativeTimeNumeric variants" <|
+            \() ->
+                let
+                    numerics = [ Always, Auto ]
+                in
+                Expect.equal 2 (List.length numerics)
+        ]

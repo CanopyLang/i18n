@@ -1,0 +1,136 @@
+module Test.List exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.List exposing (ListType(..), ListStyle(..), ListFormatter)
+import List
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n.List"
+        [ formatAndTests
+        , formatOrTests
+        , formatterTests
+        , typeConstructorTests
+        ]
+
+
+formatAndTests : Test
+formatAndTests =
+    describe "formatAnd"
+        [ test "three items" <|
+            \() ->
+                let
+                    result = I18n.List.formatAnd "en" [ "Alice", "Bob", "Charlie" ]
+                in
+                Expect.true "should contain 'and'" (String.contains "and" result)
+        , test "two items" <|
+            \() ->
+                let
+                    result = I18n.List.formatAnd "en" [ "Alice", "Bob" ]
+                in
+                Expect.true "should contain 'and'" (String.contains "and" result)
+        , test "one item" <|
+            \() ->
+                let
+                    result = I18n.List.formatAnd "en" [ "Alice" ]
+                in
+                Expect.equal "Alice" result
+        , test "empty list" <|
+            \() ->
+                let
+                    result = I18n.List.formatAnd "en" []
+                in
+                Expect.equal "" result
+        , test "contains all names" <|
+            \() ->
+                let
+                    result = I18n.List.formatAnd "en" [ "Alice", "Bob", "Charlie" ]
+                in
+                Expect.true "should contain all names"
+                    (String.contains "Alice" result
+                        && String.contains "Bob" result
+                        && String.contains "Charlie" result
+                    )
+        ]
+
+
+formatOrTests : Test
+formatOrTests =
+    describe "formatOr"
+        [ test "three items" <|
+            \() ->
+                let
+                    result = I18n.List.formatOr "en" [ "red", "blue", "green" ]
+                in
+                Expect.true "should contain 'or'" (String.contains "or" result)
+        , test "two items" <|
+            \() ->
+                let
+                    result = I18n.List.formatOr "en" [ "yes", "no" ]
+                in
+                Expect.true "should contain 'or'" (String.contains "or" result)
+        , test "one item" <|
+            \() ->
+                Expect.equal "red" (I18n.List.formatOr "en" [ "red" ])
+        ]
+
+
+formatterTests : Test
+formatterTests =
+    describe "formatter"
+        [ test "conjunction formatter" <|
+            \() ->
+                let
+                    f = I18n.List.formatter "en" Conjunction ListLong
+                    result = I18n.List.format f [ "A", "B", "C" ]
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "disjunction formatter" <|
+            \() ->
+                let
+                    f = I18n.List.formatter "en" Disjunction ListLong
+                    result = I18n.List.format f [ "A", "B" ]
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "unit list formatter" <|
+            \() ->
+                let
+                    f = I18n.List.formatter "en" UnitList ListShort
+                    result = I18n.List.format f [ "3 ft", "7 in" ]
+                in
+                Expect.true "should format" (String.length result > 0)
+        , test "narrow style" <|
+            \() ->
+                let
+                    f = I18n.List.formatter "en" Conjunction ListNarrow
+                    result = I18n.List.format f [ "A", "B", "C" ]
+                in
+                Expect.true "should format" (String.length result > 0)
+        ]
+
+
+typeConstructorTests : Test
+typeConstructorTests =
+    describe "type constructors"
+        [ test "ListType variants" <|
+            \() ->
+                let
+                    types = [ Conjunction, Disjunction, UnitList ]
+                in
+                Expect.equal 3 (List.length types)
+        , test "ListStyle variants" <|
+            \() ->
+                let
+                    styles = [ ListLong, ListShort, ListNarrow ]
+                in
+                Expect.equal 3 (List.length styles)
+        ]

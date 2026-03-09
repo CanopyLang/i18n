@@ -1,0 +1,409 @@
+module I18n.DateTime exposing
+    ( DateTimeOptions
+    , DateStyle(..)
+    , TimeStyle(..)
+    , TextWidth(..)
+    , NumericWidth(..)
+    , MonthWidth(..)
+    , TimeZoneStyle(..)
+    , RelativeTimeUnit(..)
+    , RelativeTimeStyle(..)
+    , RelativeTimeNumeric(..)
+    , DateTimeFormatter
+    , RelativeTimeFormatter
+    , formatter
+    , formatterWith
+    , formatterWithOptions
+    , format
+    , formatDate
+    , formatTime
+    , formatDateTime
+    , relativeFormatter
+    , formatRelative
+    , relativeTime
+    , defaultOptions
+    )
+
+
+{-| Locale-aware date and time formatting via the Intl.DateTimeFormat
+and Intl.RelativeTimeFormat APIs.
+
+# Formatter
+@docs DateTimeFormatter, formatter, formatterWith, formatterWithOptions
+
+# Formatting
+@docs format, formatDate, formatTime, formatDateTime
+
+# Relative Time
+@docs RelativeTimeFormatter, relativeFormatter, formatRelative, relativeTime
+
+# Types
+@docs DateTimeOptions, DateStyle, TimeStyle, TextWidth, NumericWidth
+@docs MonthWidth, TimeZoneStyle, RelativeTimeUnit, RelativeTimeStyle
+@docs RelativeTimeNumeric
+
+# Defaults
+@docs defaultOptions
+
+-}
+
+
+import Basics exposing (..)
+import List
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Time
+
+
+foreign import javascript "external/datetime.js" as DateTimeFFI
+
+
+{-| Options for date/time formatting. Maps to Intl.DateTimeFormat options. -}
+type alias DateTimeOptions =
+    { dateStyle : Maybe DateStyle
+    , timeStyle : Maybe TimeStyle
+    , weekday : Maybe TextWidth
+    , era : Maybe TextWidth
+    , year : Maybe NumericWidth
+    , month : Maybe MonthWidth
+    , day : Maybe NumericWidth
+    , hour : Maybe NumericWidth
+    , minute : Maybe NumericWidth
+    , second : Maybe NumericWidth
+    , timeZoneName : Maybe TimeZoneStyle
+    , hour12 : Maybe Bool
+    , timeZone : Maybe String
+    }
+
+
+{-| Predefined date formatting styles. -}
+type DateStyle
+    = FullDate
+    | LongDate
+    | MediumDate
+    | ShortDate
+
+
+{-| Predefined time formatting styles. -}
+type TimeStyle
+    = FullTime
+    | LongTime
+    | MediumTime
+    | ShortTime
+
+
+{-| Width for text-based components (weekday, era). -}
+type TextWidth
+    = TextLong
+    | TextShort
+    | TextNarrow
+
+
+{-| Width for numeric components (year, day, hour, minute, second). -}
+type NumericWidth
+    = Numeric
+    | TwoDigit
+
+
+{-| Width for month display. -}
+type MonthWidth
+    = MonthNumeric
+    | MonthTwoDigit
+    | MonthLong
+    | MonthShort
+    | MonthNarrow
+
+
+{-| How to display the time zone name. -}
+type TimeZoneStyle
+    = TimeZoneLong
+    | TimeZoneShort
+    | TimeZoneShortOffset
+    | TimeZoneLongOffset
+    | TimeZoneShortGeneric
+    | TimeZoneLongGeneric
+
+
+{-| The time unit for relative time formatting. -}
+type RelativeTimeUnit
+    = Seconds
+    | Minutes
+    | Hours
+    | Days
+    | Weeks
+    | Months
+    | Years
+
+
+{-| Style for relative time formatting. -}
+type RelativeTimeStyle
+    = RelativeLong
+    | RelativeShort
+    | RelativeNarrow
+
+
+{-| Numeric option for relative time: "always" gives "1 day ago",
+"auto" gives "yesterday" when appropriate.
+-}
+type RelativeTimeNumeric
+    = Always
+    | Auto
+
+
+{-| An opaque, reusable date/time formatter. -}
+type DateTimeFormatter
+    = DateTimeFormatter
+
+
+{-| An opaque, reusable relative time formatter. -}
+type RelativeTimeFormatter
+    = RelativeTimeFormatter
+
+
+{-| Default date/time options (all fields Nothing). -}
+defaultOptions : DateTimeOptions
+defaultOptions =
+    { dateStyle = Nothing
+    , timeStyle = Nothing
+    , weekday = Nothing
+    , era = Nothing
+    , year = Nothing
+    , month = Nothing
+    , day = Nothing
+    , hour = Nothing
+    , minute = Nothing
+    , second = Nothing
+    , timeZoneName = Nothing
+    , hour12 = Nothing
+    , timeZone = Nothing
+    }
+
+
+{-| Create a reusable date/time formatter with default options.
+
+    formatter "en-US"
+
+-}
+formatter : String -> DateTimeFormatter
+formatter localeStr =
+    DateTimeFFI.createFormatter localeStr []
+
+
+{-| Create a date/time formatter with date and time styles.
+
+    formatterWith "en-US" (Just LongDate) (Just ShortTime)
+
+-}
+formatterWith : String -> Maybe DateStyle -> Maybe TimeStyle -> DateTimeFormatter
+formatterWith localeStr maybeDateStyle maybeTimeStyle =
+    let
+        opts =
+            addMaybeOpt "dateStyle" dateStyleToString maybeDateStyle
+                (addMaybeOpt "timeStyle" timeStyleToString maybeTimeStyle [])
+    in
+    DateTimeFFI.createFormatter localeStr opts
+
+
+{-| Create a date/time formatter with full options control.
+
+    formatterWithOptions "en-US" defaultOptions
+
+-}
+formatterWithOptions : String -> DateTimeOptions -> DateTimeFormatter
+formatterWithOptions localeStr opts =
+    DateTimeFFI.createFormatter localeStr (dateTimeOptionsToList opts)
+
+
+{-| Format a Posix time using the formatter.
+
+    format (formatter "en-US") somePosix
+
+-}
+format : DateTimeFormatter -> Time.Posix -> String
+format dtFormatter posix =
+    DateTimeFFI.formatMillis dtFormatter (Time.posixToMillis posix)
+
+
+{-| Convenience: format a date with the locale's default long date style.
+
+    formatDate "en-US" somePosix
+    -- "March 8, 2026"
+
+-}
+formatDate : String -> Time.Posix -> String
+formatDate localeStr posix =
+    format (formatterWith localeStr (Just LongDate) Nothing) posix
+
+
+{-| Convenience: format a time with the locale's default short time style.
+
+    formatTime "en-US" somePosix
+
+-}
+formatTime : String -> Time.Posix -> String
+formatTime localeStr posix =
+    format (formatterWith localeStr Nothing (Just ShortTime)) posix
+
+
+{-| Convenience: format a full date and time.
+
+    formatDateTime "en-US" somePosix
+
+-}
+formatDateTime : String -> Time.Posix -> String
+formatDateTime localeStr posix =
+    format (formatterWith localeStr (Just MediumDate) (Just ShortTime)) posix
+
+
+{-| Create a reusable relative time formatter.
+
+    relativeFormatter "en-US" RelativeLong Always
+
+-}
+relativeFormatter : String -> RelativeTimeStyle -> RelativeTimeNumeric -> RelativeTimeFormatter
+relativeFormatter localeStr style numeric =
+    DateTimeFFI.createRelativeFormatter
+        localeStr
+        (relativeTimeStyleToString style)
+        (relativeTimeNumericToString numeric)
+
+
+{-| Format a relative time value.
+
+    formatRelative (relativeFormatter "en" RelativeLong Always) -3 Hours
+    -- "3 hours ago"
+
+-}
+formatRelative : RelativeTimeFormatter -> Float -> RelativeTimeUnit -> String
+formatRelative rtFormatter value unit =
+    DateTimeFFI.formatRelative rtFormatter value (relativeTimeUnitToString unit)
+
+
+{-| Convenience: format relative time with default long style.
+
+    relativeTime "en" -3 Hours
+    -- "3 hours ago"
+
+-}
+relativeTime : String -> Float -> RelativeTimeUnit -> String
+relativeTime localeStr value unit =
+    formatRelative (relativeFormatter localeStr RelativeLong Always) value unit
+
+
+{-| Convert DateTimeOptions to a list of key-value pairs for FFI. -}
+dateTimeOptionsToList : DateTimeOptions -> List ( String, String )
+dateTimeOptionsToList opts =
+    []
+        |> addMaybeOpt "dateStyle" dateStyleToString opts.dateStyle
+        |> addMaybeOpt "timeStyle" timeStyleToString opts.timeStyle
+        |> addMaybeOpt "weekday" textWidthToString opts.weekday
+        |> addMaybeOpt "era" textWidthToString opts.era
+        |> addMaybeOpt "year" numericWidthToString opts.year
+        |> addMaybeOpt "month" monthWidthToString opts.month
+        |> addMaybeOpt "day" numericWidthToString opts.day
+        |> addMaybeOpt "hour" numericWidthToString opts.hour
+        |> addMaybeOpt "minute" numericWidthToString opts.minute
+        |> addMaybeOpt "second" numericWidthToString opts.second
+        |> addMaybeOpt "timeZoneName" timeZoneStyleToString opts.timeZoneName
+        |> addMaybeBoolOpt "hour12" opts.hour12
+        |> addMaybeOpt "timeZone" identity opts.timeZone
+
+
+addMaybeOpt : String -> (a -> String) -> Maybe a -> List ( String, String ) -> List ( String, String )
+addMaybeOpt key toStr maybeVal acc =
+    case maybeVal of
+        Just val -> ( key, toStr val ) :: acc
+        Nothing -> acc
+
+
+addMaybeBoolOpt : String -> Maybe Bool -> List ( String, String ) -> List ( String, String )
+addMaybeBoolOpt key maybeBool acc =
+    case maybeBool of
+        Just True -> ( key, "true" ) :: acc
+        Just False -> ( key, "false" ) :: acc
+        Nothing -> acc
+
+
+identity : String -> String
+identity s = s
+
+
+dateStyleToString : DateStyle -> String
+dateStyleToString s =
+    case s of
+        FullDate -> "full"
+        LongDate -> "long"
+        MediumDate -> "medium"
+        ShortDate -> "short"
+
+
+timeStyleToString : TimeStyle -> String
+timeStyleToString s =
+    case s of
+        FullTime -> "full"
+        LongTime -> "long"
+        MediumTime -> "medium"
+        ShortTime -> "short"
+
+
+textWidthToString : TextWidth -> String
+textWidthToString w =
+    case w of
+        TextLong -> "long"
+        TextShort -> "short"
+        TextNarrow -> "narrow"
+
+
+numericWidthToString : NumericWidth -> String
+numericWidthToString w =
+    case w of
+        Numeric -> "numeric"
+        TwoDigit -> "2-digit"
+
+
+monthWidthToString : MonthWidth -> String
+monthWidthToString w =
+    case w of
+        MonthNumeric -> "numeric"
+        MonthTwoDigit -> "2-digit"
+        MonthLong -> "long"
+        MonthShort -> "short"
+        MonthNarrow -> "narrow"
+
+
+timeZoneStyleToString : TimeZoneStyle -> String
+timeZoneStyleToString s =
+    case s of
+        TimeZoneLong -> "long"
+        TimeZoneShort -> "short"
+        TimeZoneShortOffset -> "shortOffset"
+        TimeZoneLongOffset -> "longOffset"
+        TimeZoneShortGeneric -> "shortGeneric"
+        TimeZoneLongGeneric -> "longGeneric"
+
+
+relativeTimeUnitToString : RelativeTimeUnit -> String
+relativeTimeUnitToString u =
+    case u of
+        Seconds -> "second"
+        Minutes -> "minute"
+        Hours -> "hour"
+        Days -> "day"
+        Weeks -> "week"
+        Months -> "month"
+        Years -> "year"
+
+
+relativeTimeStyleToString : RelativeTimeStyle -> String
+relativeTimeStyleToString s =
+    case s of
+        RelativeLong -> "long"
+        RelativeShort -> "short"
+        RelativeNarrow -> "narrow"
+
+
+relativeTimeNumericToString : RelativeTimeNumeric -> String
+relativeTimeNumericToString n =
+    case n of
+        Always -> "always"
+        Auto -> "auto"
