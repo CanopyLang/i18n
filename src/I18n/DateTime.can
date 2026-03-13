@@ -49,7 +49,7 @@ and Intl.RelativeTimeFormat APIs.
 
 
 import Basics exposing (..)
-import List
+import I18n.Locale exposing (Locale(..))
 import Maybe exposing (Maybe(..))
 import String exposing (String)
 import Time
@@ -181,21 +181,21 @@ defaultOptions =
 
 {-| Create a reusable date/time formatter with default options.
 
-    formatter "en-US"
+    formatter (Locale "en-US")
 
 -}
-formatter : String -> DateTimeFormatter
-formatter localeStr =
+formatter : Locale -> DateTimeFormatter
+formatter (Locale localeStr) =
     DateTimeFFI.createFormatter localeStr []
 
 
 {-| Create a date/time formatter with date and time styles.
 
-    formatterWith "en-US" (Just LongDate) (Just ShortTime)
+    formatterWith (Locale "en-US") (Just LongDate) (Just ShortTime)
 
 -}
-formatterWith : String -> Maybe DateStyle -> Maybe TimeStyle -> DateTimeFormatter
-formatterWith localeStr maybeDateStyle maybeTimeStyle =
+formatterWith : Locale -> Maybe DateStyle -> Maybe TimeStyle -> DateTimeFormatter
+formatterWith (Locale localeStr) maybeDateStyle maybeTimeStyle =
     let
         opts =
             addMaybeOpt "dateStyle" dateStyleToString maybeDateStyle
@@ -206,17 +206,17 @@ formatterWith localeStr maybeDateStyle maybeTimeStyle =
 
 {-| Create a date/time formatter with full options control.
 
-    formatterWithOptions "en-US" defaultOptions
+    formatterWithOptions (Locale "en-US") defaultOptions
 
 -}
-formatterWithOptions : String -> DateTimeOptions -> DateTimeFormatter
-formatterWithOptions localeStr opts =
+formatterWithOptions : Locale -> DateTimeOptions -> DateTimeFormatter
+formatterWithOptions (Locale localeStr) opts =
     DateTimeFFI.createFormatter localeStr (dateTimeOptionsToList opts)
 
 
 {-| Format a Posix time using the formatter.
 
-    format (formatter "en-US") somePosix
+    format (formatter (Locale "en-US")) somePosix
 
 -}
 format : DateTimeFormatter -> Time.Posix -> String
@@ -226,42 +226,42 @@ format dtFormatter posix =
 
 {-| Convenience: format a date with the locale's default long date style.
 
-    formatDate "en-US" somePosix
+    formatDate (Locale "en-US") somePosix
     -- "March 8, 2026"
 
 -}
-formatDate : String -> Time.Posix -> String
-formatDate localeStr posix =
-    format (formatterWith localeStr (Just LongDate) Nothing) posix
+formatDate : Locale -> Time.Posix -> String
+formatDate loc posix =
+    format (formatterWith loc (Just LongDate) Nothing) posix
 
 
 {-| Convenience: format a time with the locale's default short time style.
 
-    formatTime "en-US" somePosix
+    formatTime (Locale "en-US") somePosix
 
 -}
-formatTime : String -> Time.Posix -> String
-formatTime localeStr posix =
-    format (formatterWith localeStr Nothing (Just ShortTime)) posix
+formatTime : Locale -> Time.Posix -> String
+formatTime loc posix =
+    format (formatterWith loc Nothing (Just ShortTime)) posix
 
 
 {-| Convenience: format a full date and time.
 
-    formatDateTime "en-US" somePosix
+    formatDateTime (Locale "en-US") somePosix
 
 -}
-formatDateTime : String -> Time.Posix -> String
-formatDateTime localeStr posix =
-    format (formatterWith localeStr (Just MediumDate) (Just ShortTime)) posix
+formatDateTime : Locale -> Time.Posix -> String
+formatDateTime loc posix =
+    format (formatterWith loc (Just MediumDate) (Just ShortTime)) posix
 
 
 {-| Create a reusable relative time formatter.
 
-    relativeFormatter "en-US" RelativeLong Always
+    relativeFormatter (Locale "en-US") RelativeLong Always
 
 -}
-relativeFormatter : String -> RelativeTimeStyle -> RelativeTimeNumeric -> RelativeTimeFormatter
-relativeFormatter localeStr style numeric =
+relativeFormatter : Locale -> RelativeTimeStyle -> RelativeTimeNumeric -> RelativeTimeFormatter
+relativeFormatter (Locale localeStr) style numeric =
     DateTimeFFI.createRelativeFormatter
         localeStr
         (relativeTimeStyleToString style)
@@ -270,7 +270,7 @@ relativeFormatter localeStr style numeric =
 
 {-| Format a relative time value.
 
-    formatRelative (relativeFormatter "en" RelativeLong Always) -3 Hours
+    formatRelative (relativeFormatter (Locale "en") RelativeLong Always) -3 Hours
     -- "3 hours ago"
 
 -}
@@ -281,13 +281,13 @@ formatRelative rtFormatter value unit =
 
 {-| Convenience: format relative time with default long style.
 
-    relativeTime "en" -3 Hours
+    relativeTime (Locale "en") -3 Hours
     -- "3 hours ago"
 
 -}
-relativeTime : String -> Float -> RelativeTimeUnit -> String
-relativeTime localeStr value unit =
-    formatRelative (relativeFormatter localeStr RelativeLong Always) value unit
+relativeTime : Locale -> Float -> RelativeTimeUnit -> String
+relativeTime loc value unit =
+    formatRelative (relativeFormatter loc RelativeLong Always) value unit
 
 
 {-| Convert DateTimeOptions to a list of key-value pairs for FFI. -}
@@ -306,7 +306,7 @@ dateTimeOptionsToList opts =
         |> addMaybeOpt "second" numericWidthToString opts.second
         |> addMaybeOpt "timeZoneName" timeZoneStyleToString opts.timeZoneName
         |> addMaybeBoolOpt "hour12" opts.hour12
-        |> addMaybeOpt "timeZone" identity opts.timeZone
+        |> addMaybeOpt "timeZone" (\s -> s) opts.timeZone
 
 
 addMaybeOpt : String -> (a -> String) -> Maybe a -> List ( String, String ) -> List ( String, String )
@@ -322,10 +322,6 @@ addMaybeBoolOpt key maybeBool acc =
         Just True -> ( key, "true" ) :: acc
         Just False -> ( key, "false" ) :: acc
         Nothing -> acc
-
-
-identity : String -> String
-identity s = s
 
 
 dateStyleToString : DateStyle -> String

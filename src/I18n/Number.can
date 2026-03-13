@@ -50,7 +50,7 @@ formatting with full control over digit options.
 
 
 import Basics exposing (..)
-import List
+import I18n.Locale exposing (Locale(..))
 import Maybe exposing (Maybe(..))
 import String exposing (String)
 
@@ -135,32 +135,32 @@ type NumberFormatter
 
 {-| Create a reusable number formatter for a locale with default options.
 
-    formatter "en-US"
+    formatter (Locale "en-US")
 
 -}
-formatter : String -> NumberFormatter
-formatter localeStr =
+formatter : Locale -> NumberFormatter
+formatter (Locale localeStr) =
     NumberFFI.createFormatter localeStr []
 
 
 {-| Create a number formatter with a specific style.
 
-    formatterWith "en-US" (Currency (currencyCode "USD") CurrencySymbol)
+    formatterWith (Locale "en-US") (Currency (currencyCode "USD") CurrencySymbol)
 
 -}
-formatterWith : String -> NumberStyle -> NumberFormatter
-formatterWith localeStr style =
+formatterWith : Locale -> NumberStyle -> NumberFormatter
+formatterWith (Locale localeStr) style =
     NumberFFI.createFormatter localeStr (numberStyleToOptions style)
 
 
 {-| Create a number formatter with full options control.
 
-    formatterWithOptions "en-US" Decimal Standard
+    formatterWithOptions (Locale "en-US") Decimal Standard
         { defaultOptions | maximumFractionDigits = Just 2 }
 
 -}
-formatterWithOptions : String -> NumberStyle -> Notation -> NumberOptions -> NumberFormatter
-formatterWithOptions localeStr style notation opts =
+formatterWithOptions : Locale -> NumberStyle -> Notation -> NumberOptions -> NumberFormatter
+formatterWithOptions (Locale localeStr) style notation opts =
     let
         allOpts =
             numberStyleToOptions style
@@ -172,7 +172,7 @@ formatterWithOptions localeStr style notation opts =
 
 {-| Format a number using the formatter.
 
-    format (formatter "en-US") 1234.56
+    format (formatter (Locale "en-US")) 1234.56
     -- "1,234.56"
 
 -}
@@ -183,7 +183,7 @@ format numFormatter value =
 
 {-| Format an integer using the formatter.
 
-    formatInt (formatter "en-US") 1234
+    formatInt (formatter (Locale "en-US")) 1234
     -- "1,234"
 
 -}
@@ -194,56 +194,56 @@ formatInt numFormatter value =
 
 {-| Convenience: format a number with the locale's default decimal style.
 
-    formatNumber "en-US" 1234.56
+    formatNumber (Locale "en-US") 1234.56
     -- "1,234.56"
 
 -}
-formatNumber : String -> Float -> String
-formatNumber localeStr value =
-    format (formatter localeStr) value
+formatNumber : Locale -> Float -> String
+formatNumber loc value =
+    format (formatter loc) value
 
 
 {-| Convenience: format an integer with the locale's default decimal style.
 
-    formatInteger "en-US" 1234
+    formatInteger (Locale "en-US") 1234
     -- "1,234"
 
 -}
-formatInteger : String -> Int -> String
-formatInteger localeStr value =
-    formatInt (formatter localeStr) value
+formatInteger : Locale -> Int -> String
+formatInteger loc value =
+    formatInt (formatter loc) value
 
 
 {-| Convenience: format a currency value.
 
-    formatCurrency "en-US" (currencyCode "USD") 42.99
+    formatCurrency (Locale "en-US") (currencyCode "USD") 42.99
     -- "$42.99"
 
 -}
-formatCurrency : String -> CurrencyCode -> Float -> String
-formatCurrency localeStr code value =
-    format (formatterWith localeStr (Currency code CurrencySymbol)) value
+formatCurrency : Locale -> CurrencyCode -> Float -> String
+formatCurrency loc code value =
+    format (formatterWith loc (Currency code CurrencySymbol)) value
 
 
 {-| Convenience: format a percentage.
 
-    formatPercent "en-US" 0.75
+    formatPercent (Locale "en-US") 0.75
     -- "75%"
 
 -}
-formatPercent : String -> Float -> String
-formatPercent localeStr value =
-    format (formatterWith localeStr Percent) value
+formatPercent : Locale -> Float -> String
+formatPercent loc value =
+    format (formatterWith loc Percent) value
 
 
 {-| Convenience: format with compact notation.
 
-    formatCompact "en-US" 1500000
+    formatCompact (Locale "en-US") 1500000
     -- "1.5M"
 
 -}
-formatCompact : String -> Float -> String
-formatCompact localeStr value =
+formatCompact : Locale -> Float -> String
+formatCompact (Locale localeStr) value =
     let
         opts = numberStyleToOptions Decimal ++ notationToOptions (Compact CompactShort)
     in
@@ -332,14 +332,21 @@ numberOptionsToList opts =
             case maybeVal of
                 Just val -> ( key, String.fromInt val ) :: acc
                 Nothing -> acc
+
+        groupingOpt =
+            if opts.useGrouping then
+                ( "useGrouping", "true" )
+            else
+                ( "useGrouping", "false" )
     in
-    []
-        |> addMaybe "minimumFractionDigits" opts.minimumFractionDigits
-        |> addMaybe "maximumFractionDigits" opts.maximumFractionDigits
-        |> addMaybe "minimumIntegerDigits" opts.minimumIntegerDigits
-        |> addMaybe "minimumSignificantDigits" opts.minimumSignificantDigits
-        |> addMaybe "maximumSignificantDigits" opts.maximumSignificantDigits
-        |> (\list -> if opts.useGrouping then ( "useGrouping", "true" ) :: list else ( "useGrouping", "false" ) :: list)
+    groupingOpt
+        :: ([]
+            |> addMaybe "minimumFractionDigits" opts.minimumFractionDigits
+            |> addMaybe "maximumFractionDigits" opts.maximumFractionDigits
+            |> addMaybe "minimumIntegerDigits" opts.minimumIntegerDigits
+            |> addMaybe "minimumSignificantDigits" opts.minimumSignificantDigits
+            |> addMaybe "maximumSignificantDigits" opts.maximumSignificantDigits
+           )
 
 
 currencyDisplayToString : CurrencyDisplay -> String

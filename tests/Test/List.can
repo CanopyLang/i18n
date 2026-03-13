@@ -1,6 +1,7 @@
 module Test.List exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.List exposing (ListType(..), ListStyle(..), ListFormatter)
 import List
 import String exposing (String)
@@ -19,41 +20,40 @@ tests =
         [ formatAndTests
         , formatOrTests
         , formatterTests
-        , typeConstructorTests
         ]
 
 
 formatAndTests : Test
 formatAndTests =
     describe "formatAnd"
-        [ test "three items" <|
+        [ test "three items contains and" <|
             \() ->
                 let
-                    result = I18n.List.formatAnd "en" [ "Alice", "Bob", "Charlie" ]
+                    result = I18n.List.formatAnd (Locale "en") [ "Alice", "Bob", "Charlie" ]
                 in
                 Expect.true "should contain 'and'" (String.contains "and" result)
-        , test "two items" <|
+        , test "two items contains and" <|
             \() ->
                 let
-                    result = I18n.List.formatAnd "en" [ "Alice", "Bob" ]
+                    result = I18n.List.formatAnd (Locale "en") [ "Alice", "Bob" ]
                 in
                 Expect.true "should contain 'and'" (String.contains "and" result)
         , test "one item" <|
             \() ->
                 let
-                    result = I18n.List.formatAnd "en" [ "Alice" ]
+                    result = I18n.List.formatAnd (Locale "en") [ "Alice" ]
                 in
                 Expect.equal "Alice" result
         , test "empty list" <|
             \() ->
                 let
-                    result = I18n.List.formatAnd "en" []
+                    result = I18n.List.formatAnd (Locale "en") []
                 in
                 Expect.equal "" result
         , test "contains all names" <|
             \() ->
                 let
-                    result = I18n.List.formatAnd "en" [ "Alice", "Bob", "Charlie" ]
+                    result = I18n.List.formatAnd (Locale "en") [ "Alice", "Bob", "Charlie" ]
                 in
                 Expect.true "should contain all names"
                     (String.contains "Alice" result
@@ -66,21 +66,21 @@ formatAndTests =
 formatOrTests : Test
 formatOrTests =
     describe "formatOr"
-        [ test "three items" <|
+        [ test "three items contains or" <|
             \() ->
                 let
-                    result = I18n.List.formatOr "en" [ "red", "blue", "green" ]
+                    result = I18n.List.formatOr (Locale "en") [ "red", "blue", "green" ]
                 in
                 Expect.true "should contain 'or'" (String.contains "or" result)
-        , test "two items" <|
+        , test "two items contains or" <|
             \() ->
                 let
-                    result = I18n.List.formatOr "en" [ "yes", "no" ]
+                    result = I18n.List.formatOr (Locale "en") [ "yes", "no" ]
                 in
                 Expect.true "should contain 'or'" (String.contains "or" result)
         , test "one item" <|
             \() ->
-                Expect.equal "red" (I18n.List.formatOr "en" [ "red" ])
+                Expect.equal "red" (I18n.List.formatOr (Locale "en") [ "red" ])
         ]
 
 
@@ -90,47 +90,30 @@ formatterTests =
         [ test "conjunction formatter" <|
             \() ->
                 let
-                    f = I18n.List.formatter "en" Conjunction ListLong
+                    f = I18n.List.formatter (Locale "en") Conjunction ListLong
                     result = I18n.List.format f [ "A", "B", "C" ]
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain and" (String.contains "and" result)
         , test "disjunction formatter" <|
             \() ->
                 let
-                    f = I18n.List.formatter "en" Disjunction ListLong
+                    f = I18n.List.formatter (Locale "en") Disjunction ListLong
                     result = I18n.List.format f [ "A", "B" ]
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain or" (String.contains "or" result)
         , test "unit list formatter" <|
             \() ->
                 let
-                    f = I18n.List.formatter "en" UnitList ListShort
+                    f = I18n.List.formatter (Locale "en") UnitList ListShort
                     result = I18n.List.format f [ "3 ft", "7 in" ]
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain both values"
+                    (String.contains "3 ft" result && String.contains "7 in" result)
         , test "narrow style" <|
             \() ->
                 let
-                    f = I18n.List.formatter "en" Conjunction ListNarrow
+                    f = I18n.List.formatter (Locale "en") Conjunction ListNarrow
                     result = I18n.List.format f [ "A", "B", "C" ]
                 in
                 Expect.true "should format" (String.length result > 0)
-        ]
-
-
-typeConstructorTests : Test
-typeConstructorTests =
-    describe "type constructors"
-        [ test "ListType variants" <|
-            \() ->
-                let
-                    types = [ Conjunction, Disjunction, UnitList ]
-                in
-                Expect.equal 3 (List.length types)
-        , test "ListStyle variants" <|
-            \() ->
-                let
-                    styles = [ ListLong, ListShort, ListNarrow ]
-                in
-                Expect.equal 3 (List.length styles)
         ]

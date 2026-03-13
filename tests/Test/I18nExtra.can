@@ -1,7 +1,8 @@
 module Test.I18nExtra exposing (main, tests)
 
 import Basics exposing (..)
-import I18n exposing (Locale(..), Key(..), Translations(..), Value(..), Config)
+import I18n exposing (Key(..), Translations(..), Value(..), Config)
+import I18n.Locale exposing (Locale(..))
 import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
 import List
 import Maybe exposing (Maybe(..))

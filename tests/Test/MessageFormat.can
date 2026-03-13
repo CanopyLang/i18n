@@ -2,6 +2,7 @@ module Test.MessageFormat exposing (main, tests)
 
 import Basics exposing (..)
 import Dict
+import I18n.Locale exposing (Locale(..))
 import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
 import I18n.Plural as Plural
 import List
@@ -17,9 +18,9 @@ main =
     tests
 
 
-selectCat : String -> Float -> String
-selectCat loc n =
-    Plural.categoryToString (Plural.cardinal loc n)
+selectCat : Float -> String
+selectCat n =
+    Plural.categoryToString (Plural.cardinal (Locale "en") n)
 
 
 tests : Test

@@ -1,0 +1,269 @@
+module Test.TypedPlural exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.Locale as Locale exposing (Locale(..))
+import I18n.Typed as Typed exposing (Translation)
+import I18n.Typed.Plural as TP
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "I18n.Typed.Plural"
+        [ withCountTests
+        , withOrdinalTests
+        , integrationTests
+        ]
+
+
+withCountTests : Test
+withCountTests =
+    describe "withCount"
+        [ test "English one" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "en")
+                        { zero = \n -> String.fromInt n ++ " items"
+                        , one = \_ -> "1 item"
+                        , two = \n -> String.fromInt n ++ " items"
+                        , few = \n -> String.fromInt n ++ " items"
+                        , many = \n -> String.fromInt n ++ " items"
+                        , other = \n -> String.fromInt n ++ " items"
+                        }
+                in
+                Expect.equal "1 item" (itemCount 1)
+        , test "English other" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "en")
+                        { zero = \n -> String.fromInt n ++ " items"
+                        , one = \_ -> "1 item"
+                        , two = \n -> String.fromInt n ++ " items"
+                        , few = \n -> String.fromInt n ++ " items"
+                        , many = \n -> String.fromInt n ++ " items"
+                        , other = \n -> String.fromInt n ++ " items"
+                        }
+                in
+                Expect.equal "5 items" (itemCount 5)
+        , test "English zero goes to other" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "en")
+                        { zero = \_ -> "no items"
+                        , one = \_ -> "1 item"
+                        , two = \n -> String.fromInt n ++ " items"
+                        , few = \n -> String.fromInt n ++ " items"
+                        , many = \n -> String.fromInt n ++ " items"
+                        , other = \n -> String.fromInt n ++ " items"
+                        }
+                in
+                Expect.equal "0 items" (itemCount 0)
+        , test "Arabic zero category" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "ar")
+                        { zero = \_ -> "لا عناصر"
+                        , one = \_ -> "عنصر واحد"
+                        , two = \_ -> "عنصران"
+                        , few = \n -> String.fromInt n ++ " عناصر"
+                        , many = \n -> String.fromInt n ++ " عنصرًا"
+                        , other = \n -> String.fromInt n ++ " عنصر"
+                        }
+                in
+                Expect.equal "لا عناصر" (itemCount 0)
+        , test "Arabic one category" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "ar")
+                        { zero = \_ -> "لا عناصر"
+                        , one = \_ -> "عنصر واحد"
+                        , two = \_ -> "عنصران"
+                        , few = \n -> String.fromInt n ++ " عناصر"
+                        , many = \n -> String.fromInt n ++ " عنصرًا"
+                        , other = \n -> String.fromInt n ++ " عنصر"
+                        }
+                in
+                Expect.equal "عنصر واحد" (itemCount 1)
+        , test "Arabic two category" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "ar")
+                        { zero = \_ -> "لا عناصر"
+                        , one = \_ -> "عنصر واحد"
+                        , two = \_ -> "عنصران"
+                        , few = \n -> String.fromInt n ++ " عناصر"
+                        , many = \n -> String.fromInt n ++ " عنصرًا"
+                        , other = \n -> String.fromInt n ++ " عنصر"
+                        }
+                in
+                Expect.equal "عنصران" (itemCount 2)
+        , test "Arabic few category" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "ar")
+                        { zero = \_ -> "لا عناصر"
+                        , one = \_ -> "عنصر واحد"
+                        , two = \_ -> "عنصران"
+                        , few = \n -> String.fromInt n ++ " عناصر"
+                        , many = \n -> String.fromInt n ++ " عنصرًا"
+                        , other = \n -> String.fromInt n ++ " عنصر"
+                        }
+                in
+                Expect.equal "3 عناصر" (itemCount 3)
+        , test "Arabic many category" <|
+            \() ->
+                let
+                    itemCount = TP.withCount (Locale "ar")
+                        { zero = \_ -> "لا عناصر"
+                        , one = \_ -> "عنصر واحد"
+                        , two = \_ -> "عنصران"
+                        , few = \n -> String.fromInt n ++ " عناصر"
+                        , many = \n -> String.fromInt n ++ " عنصرًا"
+                        , other = \n -> String.fromInt n ++ " عنصر"
+                        }
+                in
+                Expect.equal "11 عنصرًا" (itemCount 11)
+        ]
+
+
+withOrdinalTests : Test
+withOrdinalTests =
+    describe "withOrdinal"
+        [ test "English 1st" <|
+            \() ->
+                let
+                    ordinal = TP.withOrdinal (Locale "en")
+                        { one = \n -> String.fromInt n ++ "st"
+                        , two = \n -> String.fromInt n ++ "nd"
+                        , few = \n -> String.fromInt n ++ "rd"
+                        , many = \n -> String.fromInt n ++ "th"
+                        , other = \n -> String.fromInt n ++ "th"
+                        }
+                in
+                Expect.equal "1st" (ordinal 1)
+        , test "English 2nd" <|
+            \() ->
+                let
+                    ordinal = TP.withOrdinal (Locale "en")
+                        { one = \n -> String.fromInt n ++ "st"
+                        , two = \n -> String.fromInt n ++ "nd"
+                        , few = \n -> String.fromInt n ++ "rd"
+                        , many = \n -> String.fromInt n ++ "th"
+                        , other = \n -> String.fromInt n ++ "th"
+                        }
+                in
+                Expect.equal "2nd" (ordinal 2)
+        , test "English 3rd" <|
+            \() ->
+                let
+                    ordinal = TP.withOrdinal (Locale "en")
+                        { one = \n -> String.fromInt n ++ "st"
+                        , two = \n -> String.fromInt n ++ "nd"
+                        , few = \n -> String.fromInt n ++ "rd"
+                        , many = \n -> String.fromInt n ++ "th"
+                        , other = \n -> String.fromInt n ++ "th"
+                        }
+                in
+                Expect.equal "3rd" (ordinal 3)
+        , test "English 4th" <|
+            \() ->
+                let
+                    ordinal = TP.withOrdinal (Locale "en")
+                        { one = \n -> String.fromInt n ++ "st"
+                        , two = \n -> String.fromInt n ++ "nd"
+                        , few = \n -> String.fromInt n ++ "rd"
+                        , many = \n -> String.fromInt n ++ "th"
+                        , other = \n -> String.fromInt n ++ "th"
+                        }
+                in
+                Expect.equal "4th" (ordinal 4)
+        ]
+
+
+type alias PluralTranslations =
+    { itemCount : Int -> String
+    , greeting : String
+    }
+
+
+integrationTests : Test
+integrationTests =
+    describe "integration with Translation"
+        [ test "withCount inside a Translation record" <|
+            \() ->
+                let
+                    en =
+                        { itemCount = TP.withCount (Locale "en")
+                            { zero = \n -> String.fromInt n ++ " items"
+                            , one = \_ -> "1 item"
+                            , two = \n -> String.fromInt n ++ " items"
+                            , few = \n -> String.fromInt n ++ " items"
+                            , many = \n -> String.fromInt n ++ " items"
+                            , other = \n -> String.fromInt n ++ " items"
+                            }
+                        , greeting = "Hello!"
+                        }
+                    ar =
+                        { itemCount = TP.withCount (Locale "ar")
+                            { zero = \_ -> "لا عناصر"
+                            , one = \_ -> "عنصر واحد"
+                            , two = \_ -> "عنصران"
+                            , few = \n -> String.fromInt n ++ " عناصر"
+                            , many = \n -> String.fromInt n ++ " عنصرًا"
+                            , other = \n -> String.fromInt n ++ " عنصر"
+                            }
+                        , greeting = "مرحبا!"
+                        }
+                    resolve loc =
+                        case Locale.toString loc of
+                            "en" -> Just en
+                            "ar" -> Just ar
+                            _ -> Nothing
+                    t = Typed.translation (Locale "ar")
+                        { fallback = en, resolve = resolve }
+                in
+                Expect.equal "لا عناصر" (Typed.get .itemCount t 0)
+        , test "withCount switches locale correctly" <|
+            \() ->
+                let
+                    en =
+                        { itemCount = TP.withCount (Locale "en")
+                            { zero = \n -> String.fromInt n ++ " items"
+                            , one = \_ -> "1 item"
+                            , two = \n -> String.fromInt n ++ " items"
+                            , few = \n -> String.fromInt n ++ " items"
+                            , many = \n -> String.fromInt n ++ " items"
+                            , other = \n -> String.fromInt n ++ " items"
+                            }
+                        , greeting = "Hello!"
+                        }
+                    de =
+                        { itemCount = TP.withCount (Locale "de")
+                            { zero = \n -> String.fromInt n ++ " Artikel"
+                            , one = \_ -> "1 Artikel"
+                            , two = \n -> String.fromInt n ++ " Artikel"
+                            , few = \n -> String.fromInt n ++ " Artikel"
+                            , many = \n -> String.fromInt n ++ " Artikel"
+                            , other = \n -> String.fromInt n ++ " Artikel"
+                            }
+                        , greeting = "Hallo!"
+                        }
+                    resolve loc =
+                        case Locale.toString loc of
+                            "en" -> Just en
+                            "de" -> Just de
+                            _ -> Nothing
+                    t = Typed.translation (Locale "en")
+                        { fallback = en, resolve = resolve }
+                    switched = Typed.withLocale (Locale "de") t
+                in
+                Expect.equal "1 Artikel" (Typed.get .itemCount switched 1)
+        ]

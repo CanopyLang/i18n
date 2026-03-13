@@ -52,12 +52,6 @@ type PluralStyle
     | Ordinal
 
 
-{-| A value for ICU MessageFormat interpolation. -}
-type Value
-    = StringValue String
-    | NumberValue Float
-
-
 {-| Parse an ICU MessageFormat string into a Message.
 Returns an error description if the syntax is invalid.
 
@@ -75,16 +69,17 @@ parseMessage input =
 
 
 {-| Format a pre-parsed ICU MessageFormat message with the given values.
-The selectCategory function is used to resolve plural categories.
+The selectCategory function resolves plural categories for a number.
+The caller partially applies the locale, so this function only takes a number.
 
     formatMessage
-        (\_ n -> if n == 1 then "one" else "other")
+        (\n -> if n == 1 then "one" else "other")
         (Message [ Literal "Hello, ", Interpolation "name", Literal "!" ])
         [ ( "name", "Alice" ) ]
     -- "Hello, Alice!"
 
 -}
-formatMessage : (String -> Float -> String) -> Message -> List ( String, String ) -> String
+formatMessage : (Float -> String) -> Message -> List ( String, String ) -> String
 formatMessage selectCategory (Message parts) values =
     let
         valuesDict = Dict.fromList values
@@ -93,7 +88,7 @@ formatMessage selectCategory (Message parts) values =
 
 
 {-| Format a single message part. -}
-formatPart : (String -> Float -> String) -> Dict String String -> MessagePart -> String
+formatPart : (Float -> String) -> Dict String String -> MessagePart -> String
 formatPart selectCategory values part =
     case part of
         Literal s ->
@@ -109,61 +104,60 @@ formatPart selectCategory values part =
             formatSelectPart selectCategory values name branches
 
 
+{-| Try keys in order, return the first hit in the dictionary. -}
+firstMatch : List String -> Dict String v -> Maybe v
+firstMatch keys dict =
+    case keys of
+        [] ->
+            Nothing
+
+        k :: rest ->
+            orElse (Dict.get k dict) (\() -> firstMatch rest dict)
+
+
+{-| Return the first Maybe if it has a value, otherwise evaluate the fallback. -}
+orElse : Maybe a -> (() -> Maybe a) -> Maybe a
+orElse primary fallback =
+    case primary of
+        Just _ ->
+            primary
+
+        Nothing ->
+            fallback ()
+
+
 {-| Format a plural part by looking up the value and matching the category. -}
-formatPluralPart : (String -> Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
+formatPluralPart : (Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
 formatPluralPart selectCategory values name branches =
     let
         rawValue = Maybe.withDefault "0" (Dict.get name values)
         numValue = Maybe.withDefault 0 (String.toFloat rawValue)
         exactKey = "=" ++ rawValue
+        category = selectCategory numValue
     in
-    case Dict.get exactKey branches of
-        Just parts ->
-            formatPartsWithHash selectCategory values parts rawValue
-
-        Nothing ->
-            let
-                category = selectCategory "en" numValue
-            in
-            case Dict.get category branches of
-                Just parts ->
-                    formatPartsWithHash selectCategory values parts rawValue
-
-                Nothing ->
-                    case Dict.get "other" branches of
-                        Just parts ->
-                            formatPartsWithHash selectCategory values parts rawValue
-
-                        Nothing ->
-                            rawValue
+    Maybe.withDefault rawValue
+        (Maybe.map (formatPartsWithHash selectCategory values rawValue)
+            (firstMatch [ exactKey, category, "other" ] branches))
 
 
 {-| Format a select part by looking up the value and matching the keyword. -}
-formatSelectPart : (String -> Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
+formatSelectPart : (Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
 formatSelectPart selectCategory values name branches =
     let
         rawValue = Maybe.withDefault "" (Dict.get name values)
     in
-    case Dict.get rawValue branches of
-        Just parts ->
-            List.foldl (\p acc -> acc ++ formatPart selectCategory values p) "" parts
-
-        Nothing ->
-            case Dict.get "other" branches of
-                Just parts ->
-                    List.foldl (\p acc -> acc ++ formatPart selectCategory values p) "" parts
-
-                Nothing ->
-                    rawValue
+    Maybe.withDefault rawValue
+        (Maybe.map (\parts -> List.foldl (\p acc -> acc ++ formatPart selectCategory values p) "" parts)
+            (firstMatch [ rawValue, "other" ] branches))
 
 
 {-| Format parts, replacing # with the numeric value. -}
-formatPartsWithHash : (String -> Float -> String) -> Dict String String -> List MessagePart -> String -> String
-formatPartsWithHash selectCategory values parts numStr =
+formatPartsWithHash : (Float -> String) -> Dict String String -> String -> List MessagePart -> String
+formatPartsWithHash selectCategory values numStr parts =
     List.foldl (\p acc -> acc ++ formatPartWithHash selectCategory values p numStr) "" parts
 
 
-formatPartWithHash : (String -> Float -> String) -> Dict String String -> MessagePart -> String -> String
+formatPartWithHash : (Float -> String) -> Dict String String -> MessagePart -> String -> String
 formatPartWithHash selectCategory values part numStr =
     case part of
         Literal s ->
@@ -200,67 +194,65 @@ parseMessageParts chars acc =
             parseMessageParts rest (Literal (String.fromChar c) :: acc)
 
 
-{-| Parse after seeing an opening brace. -}
+{-| Parse after seeing an opening brace. Extracts the variable name
+then dispatches based on whether it's a simple interpolation or typed expression.
+-}
 parseOpenBrace : List Char -> List MessagePart -> Result String (List MessagePart)
 parseOpenBrace chars acc =
-    case parseName (skipSpaces chars) [] of
-        Ok ( name, rest1 ) ->
-            case skipSpaces rest1 of
-                '}' :: rest2 ->
-                    parseMessageParts rest2 (Interpolation name :: acc)
+    parseName (skipSpaces chars) []
+        |> Result.andThen (\( name, rest1 ) -> parseAfterName name (skipSpaces rest1) acc)
 
-                ',' :: rest2 ->
-                    parseTypedExpression name (skipSpaces rest2) acc
 
-                _ ->
-                    Err ("Expected '}' or ',' after variable name: " ++ name)
+{-| Dispatch after parsing the variable name inside braces. -}
+parseAfterName : String -> List Char -> List MessagePart -> Result String (List MessagePart)
+parseAfterName name chars acc =
+    case chars of
+        '}' :: rest ->
+            parseMessageParts rest (Interpolation name :: acc)
 
-        Err msg ->
-            Err msg
+        ',' :: rest ->
+            parseTypedExpression name (skipSpaces rest) acc
+
+        _ ->
+            Err ("Expected '}' or ',' after variable name: " ++ name)
 
 
 {-| Parse a typed expression: plural, select, or simple type. -}
 parseTypedExpression : String -> List Char -> List MessagePart -> Result String (List MessagePart)
 parseTypedExpression name chars acc =
-    case parseName chars [] of
-        Ok ( typeName, rest1 ) ->
-            case typeName of
-                "plural" ->
-                    parsePluralOrSelect name Cardinal (skipSpaces (skipComma rest1)) acc
-
-                "selectordinal" ->
-                    parsePluralOrSelect name Ordinal (skipSpaces (skipComma rest1)) acc
-
-                "select" ->
-                    parsePluralOrSelectRaw name (skipSpaces (skipComma rest1)) acc
-
-                _ ->
-                    skipToCloseBrace rest1 0 acc (Interpolation name)
-
-        Err msg ->
-            Err msg
+    parseName chars []
+        |> Result.andThen (\( typeName, rest1 ) -> dispatchType name typeName rest1 acc)
 
 
-{-| Parse plural branches. -}
-parsePluralOrSelect : String -> PluralStyle -> List Char -> List MessagePart -> Result String (List MessagePart)
-parsePluralOrSelect name style chars acc =
-    case parseBranches chars Dict.empty of
-        Ok ( branches, rest ) ->
-            parseMessageParts rest (PluralPart name style branches :: acc)
+{-| Dispatch to the correct branch parser based on the type name. -}
+dispatchType : String -> String -> List Char -> List MessagePart -> Result String (List MessagePart)
+dispatchType name typeName rest acc =
+    case typeName of
+        "plural" ->
+            parsePluralBranches name Cardinal (skipSpaces (skipComma rest)) acc
 
-        Err msg ->
-            Err msg
+        "selectordinal" ->
+            parsePluralBranches name Ordinal (skipSpaces (skipComma rest)) acc
+
+        "select" ->
+            parseSelectBranches name (skipSpaces (skipComma rest)) acc
+
+        _ ->
+            skipToCloseBrace rest 0 acc (Interpolation name)
 
 
-{-| Parse select branches. -}
-parsePluralOrSelectRaw : String -> List Char -> List MessagePart -> Result String (List MessagePart)
-parsePluralOrSelectRaw name chars acc =
-    case parseBranches chars Dict.empty of
-        Ok ( branches, rest ) ->
-            parseMessageParts rest (SelectPart name branches :: acc)
+{-| Parse plural branches into a PluralPart. -}
+parsePluralBranches : String -> PluralStyle -> List Char -> List MessagePart -> Result String (List MessagePart)
+parsePluralBranches name style chars acc =
+    parseBranches chars Dict.empty
+        |> Result.andThen (\( branches, rest ) -> parseMessageParts rest (PluralPart name style branches :: acc))
 
-        Err msg ->
-            Err msg
+
+{-| Parse select branches into a SelectPart. -}
+parseSelectBranches : String -> List Char -> List MessagePart -> Result String (List MessagePart)
+parseSelectBranches name chars acc =
+    parseBranches chars Dict.empty
+        |> Result.andThen (\( branches, rest ) -> parseMessageParts rest (SelectPart name branches :: acc))
 
 
 {-| Parse branch key-value pairs until closing brace. -}
@@ -274,27 +266,29 @@ parseBranches chars branches =
             Err "Unexpected end of input in plural/select"
 
         _ ->
-            case parseBranchKey (skipSpaces chars) [] of
-                Ok ( branchKey, rest1 ) ->
-                    case skipSpaces rest1 of
-                        '{' :: rest2 ->
-                            case parseBranchBody rest2 [] 0 of
-                                Ok ( bodyChars, rest3 ) ->
-                                    case parseMessageParts bodyChars [] of
-                                        Ok parts ->
-                                            parseBranches rest3 (Dict.insert branchKey parts branches)
+            parseSingleBranch (skipSpaces chars)
+                |> Result.andThen (\( branchKey, parts, rest ) -> parseBranches rest (Dict.insert branchKey parts branches))
 
-                                        Err msg ->
-                                            Err msg
 
-                                Err msg ->
-                                    Err msg
+{-| Parse a single branch: key followed by {body}. -}
+parseSingleBranch : List Char -> Result String ( String, List MessagePart, List Char )
+parseSingleBranch chars =
+    parseBranchKey chars []
+        |> Result.andThen (\( branchKey, rest1 ) -> parseBranchContent branchKey (skipSpaces rest1))
 
-                        _ ->
-                            Err ("Expected '{' after branch key: " ++ branchKey)
 
-                Err msg ->
-                    Err msg
+{-| Parse the content of a branch after the key has been parsed. -}
+parseBranchContent : String -> List Char -> Result String ( String, List MessagePart, List Char )
+parseBranchContent branchKey chars =
+    case chars of
+        '{' :: rest ->
+            parseBranchBody rest [] 0
+                |> Result.andThen (\( bodyChars, rest2 ) ->
+                    parseMessageParts bodyChars []
+                        |> Result.map (\parts -> ( branchKey, parts, rest2 )))
+
+        _ ->
+            Err ("Expected '{' after branch key: " ++ branchKey)
 
 
 {-| Parse a branch key (e.g., "one", "other", "=0"). -}
@@ -423,12 +417,18 @@ compactStep : MessagePart -> List MessagePart -> List MessagePart
 compactStep part acc =
     case part of
         Literal s1 ->
-            case acc of
-                (Literal s2) :: rest ->
-                    Literal (s2 ++ s1) :: rest
-
-                _ ->
-                    part :: acc
+            mergeIntoLiteral s1 acc
 
         _ ->
             part :: acc
+
+
+{-| If the accumulator head is a Literal, merge this string into it. -}
+mergeIntoLiteral : String -> List MessagePart -> List MessagePart
+mergeIntoLiteral s1 acc =
+    case acc of
+        (Literal s2) :: rest ->
+            Literal (s2 ++ s1) :: rest
+
+        _ ->
+            Literal s1 :: acc

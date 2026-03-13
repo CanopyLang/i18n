@@ -1,0 +1,83 @@
+module I18n.Locale exposing
+    ( Locale(..)
+    , locale
+    , toString
+    , extractLang
+    )
+
+
+{-| Validated BCP 47 locale identifiers.
+
+Provides the shared `Locale` type used across all formatting modules.
+Extracted into its own module to avoid circular dependencies between
+`I18n` and lower-level modules like `I18n.Plural`.
+
+# Locale
+@docs Locale, locale, toString
+
+# Helpers
+@docs extractLang
+
+-}
+
+
+import Basics exposing (..)
+import Char
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+
+
+{-| An opaque locale identifier. Wraps a BCP 47 language tag string
+(e.g., "en-US", "ja-JP", "ar-EG"). Validated on construction.
+-}
+type Locale
+    = Locale String
+
+
+{-| Create a Locale from a BCP 47 language tag string.
+Returns Nothing for empty strings or strings with invalid characters.
+
+    locale "en-US" == Just (Locale "en-US")
+    locale "" == Nothing
+
+-}
+locale : String -> Maybe Locale
+locale tag =
+    if isValidBcp47 tag then
+        Just (Locale tag)
+    else
+        Nothing
+
+
+{-| Extract the BCP 47 string from a Locale.
+
+    toString (Locale "en-US") == "en-US"
+
+-}
+toString : Locale -> String
+toString (Locale tag) =
+    tag
+
+
+{-| Extract the language part of a locale tag, lowercased.
+
+    extractLang (Locale "en-US") == "en"
+    extractLang (Locale "ar") == "ar"
+
+-}
+extractLang : Locale -> String
+extractLang (Locale tag) =
+    case String.split "-" tag of
+        lang :: _ -> String.toLower lang
+        [] -> tag
+
+
+{-| Validate a BCP 47 language tag. Checks for non-empty string
+with valid characters (alphanumeric, hyphen).
+-}
+isValidBcp47 : String -> Bool
+isValidBcp47 tag =
+    if String.isEmpty tag then
+        False
+    else
+        String.all (\c -> Char.isAlphaNum c || c == '-') tag

@@ -1,6 +1,7 @@
 module Test.BidiExtra exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.Bidi exposing (Direction(..), LogicalAlignment(..), LogicalEdge(..))
 import Html
 import Html.Attributes
@@ -30,19 +31,19 @@ dirAttrTests =
         [ test "dirAttr for LTR locale produces attribute" <|
             \() ->
                 let
-                    _ = I18n.Bidi.dirAttr "en"
+                    _ = I18n.Bidi.dirAttr (Locale "en")
                 in
                 Expect.pass
         , test "dirAttr for RTL locale produces attribute" <|
             \() ->
                 let
-                    _ = I18n.Bidi.dirAttr "ar"
+                    _ = I18n.Bidi.dirAttr (Locale "ar")
                 in
                 Expect.pass
         , test "dirAttr for Hebrew" <|
             \() ->
                 let
-                    _ = I18n.Bidi.dirAttr "he-IL"
+                    _ = I18n.Bidi.dirAttr (Locale "he-IL")
                 in
                 Expect.pass
         ]
@@ -54,49 +55,49 @@ styleHelperTests =
         [ test "marginInlineStart for LTR" <|
             \() ->
                 let
-                    _ = I18n.Bidi.marginInlineStart "en" "1rem"
+                    _ = I18n.Bidi.marginInlineStart (Locale "en") "1rem"
                 in
                 Expect.pass
         , test "marginInlineStart for RTL" <|
             \() ->
                 let
-                    _ = I18n.Bidi.marginInlineStart "ar" "1rem"
+                    _ = I18n.Bidi.marginInlineStart (Locale "ar") "1rem"
                 in
                 Expect.pass
         , test "marginInlineEnd for LTR" <|
             \() ->
                 let
-                    _ = I18n.Bidi.marginInlineEnd "en" "1rem"
+                    _ = I18n.Bidi.marginInlineEnd (Locale "en") "1rem"
                 in
                 Expect.pass
         , test "marginInlineEnd for RTL" <|
             \() ->
                 let
-                    _ = I18n.Bidi.marginInlineEnd "ar" "1rem"
+                    _ = I18n.Bidi.marginInlineEnd (Locale "ar") "1rem"
                 in
                 Expect.pass
         , test "paddingInlineStart for LTR" <|
             \() ->
                 let
-                    _ = I18n.Bidi.paddingInlineStart "en" "0.5rem"
+                    _ = I18n.Bidi.paddingInlineStart (Locale "en") "0.5rem"
                 in
                 Expect.pass
         , test "paddingInlineStart for RTL" <|
             \() ->
                 let
-                    _ = I18n.Bidi.paddingInlineStart "ar" "0.5rem"
+                    _ = I18n.Bidi.paddingInlineStart (Locale "ar") "0.5rem"
                 in
                 Expect.pass
         , test "paddingInlineEnd for LTR" <|
             \() ->
                 let
-                    _ = I18n.Bidi.paddingInlineEnd "en" "0.5rem"
+                    _ = I18n.Bidi.paddingInlineEnd (Locale "en") "0.5rem"
                 in
                 Expect.pass
         , test "paddingInlineEnd for RTL" <|
             \() ->
                 let
-                    _ = I18n.Bidi.paddingInlineEnd "ar" "0.5rem"
+                    _ = I18n.Bidi.paddingInlineEnd (Locale "ar") "0.5rem"
                 in
                 Expect.pass
         ]

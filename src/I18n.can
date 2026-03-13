@@ -1,6 +1,5 @@
 module I18n exposing
-    ( Locale(..)
-    , Key(..)
+    ( Key(..)
     , Translations(..)
     , Config
     , Value(..)
@@ -34,7 +33,7 @@ Provides locale management, translation dictionaries with fallback chains,
 ICU MessageFormat interpolation, and browser locale detection.
 
 # Locale
-@docs Locale, locale, toString
+@docs locale, toString
 
 # Translation Keys
 @docs Key, key, keyToString
@@ -62,8 +61,8 @@ ICU MessageFormat interpolation, and browser locale detection.
 
 
 import Basics exposing (..)
-import Char
 import Dict exposing (Dict)
+import I18n.Locale as Locale exposing (Locale(..))
 import I18n.MessageFormat as MF
 import I18n.Plural as Plural
 import List
@@ -74,13 +73,6 @@ import Task exposing (Task)
 
 
 foreign import javascript "external/i18n.js" as I18nFFI
-
-
-{-| An opaque locale identifier. Wraps a BCP 47 language tag string
-(e.g., "en-US", "ja-JP", "ar-EG"). Validated on construction.
--}
-type Locale
-    = Locale String
 
 
 {-| A translation key. Wraps a string identifier used to look up
@@ -119,11 +111,8 @@ Returns Nothing for empty strings or strings with invalid characters.
 
 -}
 locale : String -> Maybe Locale
-locale tag =
-    if isValidBcp47 tag then
-        Just (Locale tag)
-    else
-        Nothing
+locale =
+    Locale.locale
 
 
 {-| Extract the BCP 47 string from a Locale.
@@ -132,8 +121,8 @@ locale tag =
 
 -}
 toString : Locale -> String
-toString (Locale tag) =
-    tag
+toString =
+    Locale.toString
 
 
 {-| Create a translation key from a string.
@@ -253,9 +242,8 @@ tf cfg k values =
     let
         template = t cfg k
         stringValues = List.map valueToStringPair values
-        (Locale loc) = cfg.locale
     in
-    applyMessageFormat loc template stringValues
+    applyMessageFormat cfg.locale template stringValues
 
 
 {-| Look up a translation for a specific locale (ignoring config's current locale). -}
@@ -280,10 +268,10 @@ parseMessage input =
 
 -}
 formatMessage : Locale -> MF.Message -> List ( String, Value ) -> String
-formatMessage (Locale loc) msg values =
+formatMessage loc msg values =
     let
         stringValues = List.map valueToStringPair values
-        selectCat locStr n = Plural.categoryToString (Plural.cardinal locStr n)
+        selectCat n = Plural.categoryToString (Plural.cardinal loc n)
     in
     MF.formatMessage selectCat msg stringValues
 
@@ -344,18 +332,27 @@ negotiateHelp prefs avail =
         [] ->
             Nothing
 
-        (Locale pref) :: rest ->
-            case findExactMatch pref avail of
-                Just found ->
-                    Just found
+        pref :: rest ->
+            orElse (matchPreferred pref avail) (\() -> negotiateHelp rest avail)
 
-                Nothing ->
-                    case findLanguageMatch (extractLang pref) avail of
-                        Just found ->
-                            Just found
 
-                        Nothing ->
-                            negotiateHelp rest avail
+{-| Return the first Maybe if it has a value, otherwise evaluate the fallback. -}
+orElse : Maybe a -> (() -> Maybe a) -> Maybe a
+orElse primary fallback =
+    case primary of
+        Just _ ->
+            primary
+
+        Nothing ->
+            fallback ()
+
+
+{-| Try to match a single preferred locale against the available list.
+Tries exact match first, then language-only match.
+-}
+matchPreferred : Locale -> List Locale -> Maybe Locale
+matchPreferred (Locale pref) avail =
+    orElse (findExactMatch pref avail) (\() -> findLanguageMatch (extractLang pref) avail)
 
 
 {-| Find an exact locale match. -}
@@ -386,7 +383,7 @@ findLanguageMatch lang locales =
                 findLanguageMatch lang rest
 
 
-{-| Extract the language part of a locale tag. -}
+{-| Extract the language part of a locale tag string. -}
 extractLang : String -> String
 extractLang tag =
     case String.split "-" tag of
@@ -419,12 +416,12 @@ lookupFallback fallback k dict =
 
 
 {-| Apply ICU MessageFormat to a template string. -}
-applyMessageFormat : String -> String -> List ( String, String ) -> String
+applyMessageFormat : Locale -> String -> List ( String, String ) -> String
 applyMessageFormat loc template values =
     case MF.parseMessage template of
         Ok msg ->
             let
-                selectCat locStr n = Plural.categoryToString (Plural.cardinal locStr n)
+                selectCat n = Plural.categoryToString (Plural.cardinal loc n)
             in
             MF.formatMessage selectCat msg values
 
@@ -456,14 +453,3 @@ numberToString n =
         String.fromInt (round n)
     else
         String.fromFloat n
-
-
-{-| Validate a BCP 47 language tag. Checks for non-empty string
-with valid characters (alphanumeric, hyphen).
--}
-isValidBcp47 : String -> Bool
-isValidBcp47 tag =
-    if String.isEmpty tag then
-        False
-    else
-        String.all (\c -> Char.isAlphaNum c || c == '-') tag

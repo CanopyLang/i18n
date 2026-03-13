@@ -40,7 +40,7 @@ based on the text direction, and HTML elements for bidi isolation.
 import Basics exposing (..)
 import Html
 import Html.Attributes
-import List
+import I18n.Locale as Locale exposing (Locale(..))
 import Maybe exposing (Maybe(..))
 import Set
 import String exposing (String)
@@ -84,70 +84,51 @@ rtlLanguages =
         ]
 
 
-{-| Extract the language code from a locale string.
-"en-US" becomes "en", "ar" stays "ar".
--}
-extractLanguage : String -> String
-extractLanguage localeStr =
-    case String.split "-" localeStr of
-        lang :: _ ->
-            String.toLower lang
+{-| Determine the text direction for a locale.
 
-        [] ->
-            localeStr
-
-
-{-| Determine the text direction for a locale string.
-
-    direction "ar" == RightToLeft
-    direction "en" == LeftToRight
-    direction "he-IL" == RightToLeft
+    direction (Locale "ar") == RightToLeft
+    direction (Locale "en") == LeftToRight
+    direction (Locale "he-IL") == RightToLeft
 
 -}
-direction : String -> Direction
-direction localeStr =
-    if Set.member (extractLanguage localeStr) rtlLanguages then
+direction : Locale -> Direction
+direction loc =
+    if Set.member (Locale.extractLang loc) rtlLanguages then
         RightToLeft
     else
         LeftToRight
 
 
-{-| Check if a locale string represents a right-to-left language.
+{-| Check if a locale represents a right-to-left language.
 
-    isRtl "ar" == True
-    isRtl "en" == False
-
--}
-isRtl : String -> Bool
-isRtl localeStr =
-    case direction localeStr of
-        RightToLeft ->
-            True
-
-        LeftToRight ->
-            False
-
-
-{-| Generate an HTML dir attribute for the given locale string.
-
-    dirAttr "ar" == Html.Attributes.attribute "dir" "rtl"
-    dirAttr "en" == Html.Attributes.attribute "dir" "ltr"
+    isRtl (Locale "ar") == True
+    isRtl (Locale "en") == False
 
 -}
-dirAttr : String -> Html.Attribute msg
-dirAttr localeStr =
-    Html.Attributes.attribute "dir" (directionToString (direction localeStr))
+isRtl : Locale -> Bool
+isRtl loc =
+    case direction loc of
+        RightToLeft -> True
+        LeftToRight -> False
+
+
+{-| Generate an HTML dir attribute for the given locale.
+
+    dirAttr (Locale "ar") == Html.Attributes.attribute "dir" "rtl"
+    dirAttr (Locale "en") == Html.Attributes.attribute "dir" "ltr"
+
+-}
+dirAttr : Locale -> Html.Attribute msg
+dirAttr loc =
+    Html.Attributes.attribute "dir" (directionToString (direction loc))
 
 
 {-| Convert a Direction to its HTML attribute value. -}
 directionToString : Direction -> String
 directionToString dir =
     case dir of
-        LeftToRight ->
-            "ltr"
-
-        RightToLeft ->
-            "rtl"
+        LeftToRight -> "ltr"
+        RightToLeft -> "rtl"
 
 
 {-| Resolve a logical alignment to a physical alignment based on direction.
@@ -160,19 +141,21 @@ directionToString dir =
 -}
 resolveAlignment : Direction -> LogicalAlignment -> String
 resolveAlignment dir alignment =
-    case alignment of
-        InlineStart ->
-            case dir of
-                LeftToRight -> "left"
-                RightToLeft -> "right"
-
-        InlineEnd ->
-            case dir of
-                LeftToRight -> "right"
-                RightToLeft -> "left"
-
-        Center ->
+    case ( dir, alignment ) of
+        ( _, Center ) ->
             "center"
+
+        ( LeftToRight, InlineStart ) ->
+            "left"
+
+        ( RightToLeft, InlineStart ) ->
+            "right"
+
+        ( LeftToRight, InlineEnd ) ->
+            "right"
+
+        ( RightToLeft, InlineEnd ) ->
+            "left"
 
 
 {-| Resolve a logical edge to a physical edge based on direction.
@@ -183,59 +166,61 @@ resolveAlignment dir alignment =
 -}
 resolveEdge : Direction -> LogicalEdge -> String
 resolveEdge dir edge =
-    case edge of
-        InlineStartEdge ->
-            case dir of
-                LeftToRight -> "left"
-                RightToLeft -> "right"
-
-        InlineEndEdge ->
-            case dir of
-                LeftToRight -> "right"
-                RightToLeft -> "left"
-
-        BlockStartEdge ->
+    case ( dir, edge ) of
+        ( _, BlockStartEdge ) ->
             "top"
 
-        BlockEndEdge ->
+        ( _, BlockEndEdge ) ->
             "bottom"
+
+        ( LeftToRight, InlineStartEdge ) ->
+            "left"
+
+        ( RightToLeft, InlineStartEdge ) ->
+            "right"
+
+        ( LeftToRight, InlineEndEdge ) ->
+            "right"
+
+        ( RightToLeft, InlineEndEdge ) ->
+            "left"
 
 
 {-| Generate a style attribute for a logical margin on the inline start side.
 
-    marginInlineStart "en" "1rem"
+    marginInlineStart (Locale "en") "1rem"
     -- produces style "margin-left" "1rem" for LTR
     -- produces style "margin-right" "1rem" for RTL
 
 -}
-marginInlineStart : String -> String -> Html.Attribute msg
-marginInlineStart localeStr value =
-    logicalStyle "margin" InlineStartEdge localeStr value
+marginInlineStart : Locale -> String -> Html.Attribute msg
+marginInlineStart loc value =
+    logicalStyle "margin" InlineStartEdge loc value
 
 
 {-| Generate a style attribute for a logical margin on the inline end side. -}
-marginInlineEnd : String -> String -> Html.Attribute msg
-marginInlineEnd localeStr value =
-    logicalStyle "margin" InlineEndEdge localeStr value
+marginInlineEnd : Locale -> String -> Html.Attribute msg
+marginInlineEnd loc value =
+    logicalStyle "margin" InlineEndEdge loc value
 
 
 {-| Generate a style attribute for a logical padding on the inline start side. -}
-paddingInlineStart : String -> String -> Html.Attribute msg
-paddingInlineStart localeStr value =
-    logicalStyle "padding" InlineStartEdge localeStr value
+paddingInlineStart : Locale -> String -> Html.Attribute msg
+paddingInlineStart loc value =
+    logicalStyle "padding" InlineStartEdge loc value
 
 
 {-| Generate a style attribute for a logical padding on the inline end side. -}
-paddingInlineEnd : String -> String -> Html.Attribute msg
-paddingInlineEnd localeStr value =
-    logicalStyle "padding" InlineEndEdge localeStr value
+paddingInlineEnd : Locale -> String -> Html.Attribute msg
+paddingInlineEnd loc value =
+    logicalStyle "padding" InlineEndEdge loc value
 
 
 {-| Internal helper to build a logical style attribute. -}
-logicalStyle : String -> LogicalEdge -> String -> String -> Html.Attribute msg
-logicalStyle prop edge localeStr value =
+logicalStyle : String -> LogicalEdge -> Locale -> String -> Html.Attribute msg
+logicalStyle prop edge loc value =
     let
-        dir = direction localeStr
+        dir = direction loc
         side = resolveEdge dir edge
     in
     Html.Attributes.style (prop ++ "-" ++ side) value

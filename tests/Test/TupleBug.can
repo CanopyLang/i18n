@@ -1,0 +1,50 @@
+module Test.TupleBug exposing (main, tests)
+
+import Basics exposing (..)
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+type Direction
+    = LeftToRight
+    | RightToLeft
+
+
+type Alignment
+    = Start
+    | End
+    | Center
+
+
+resolveAlignment : Direction -> Alignment -> String
+resolveAlignment dir alignment =
+    case ( dir, alignment ) of
+        ( _, Center ) ->
+            "center"
+
+        ( LeftToRight, Start ) ->
+            "left"
+
+        ( RightToLeft, Start ) ->
+            "right"
+
+        ( LeftToRight, End ) ->
+            "right"
+
+        ( RightToLeft, End ) ->
+            "left"
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Tuple case"
+        [ test "LTR Start = left" <|
+            \() ->
+                Expect.equal "left" (resolveAlignment LeftToRight Start)
+        ]

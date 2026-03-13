@@ -6,12 +6,15 @@
     "version": "1.0.0",
     "exposed-modules": [
         "I18n",
+        "I18n.Locale",
         "I18n.Number",
         "I18n.DateTime",
         "I18n.List",
         "I18n.Plural",
         "I18n.Bidi",
-        "I18n.MessageFormat"
+        "I18n.MessageFormat",
+        "I18n.Typed",
+        "I18n.Typed.Plural"
     ],
     "canopy-version": "0.19.0 <= v < 0.20.0",
     "dependencies": {
@@ -21,6 +24,6 @@
         "canopy/json": "1.0.0 <= v < 2.0.0"
     },
     "test-dependencies": {
-        "canopy/test": "1.0.0 <= v < 2.0.0"
+        "canopy/test": "1.0.0 <= v < 3.0.0"
     }
 }

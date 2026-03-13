@@ -1,6 +1,7 @@
 module Test.Bidi exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.Bidi exposing (Direction(..), LogicalAlignment(..), LogicalEdge(..))
 import List
 import Maybe exposing (Maybe(..))
@@ -29,77 +30,77 @@ directionTests =
     describe "direction"
         [ test "English is LTR" <|
             \() ->
-                case I18n.Bidi.direction "en" of
+                case I18n.Bidi.direction (Locale "en") of
                     LeftToRight -> Expect.pass
                     RightToLeft -> Expect.fail "Expected LTR"
         , test "Arabic is RTL" <|
             \() ->
-                case I18n.Bidi.direction "ar" of
+                case I18n.Bidi.direction (Locale "ar") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Hebrew is RTL" <|
             \() ->
-                case I18n.Bidi.direction "he" of
+                case I18n.Bidi.direction (Locale "he") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Farsi is RTL" <|
             \() ->
-                case I18n.Bidi.direction "fa" of
+                case I18n.Bidi.direction (Locale "fa") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Urdu is RTL" <|
             \() ->
-                case I18n.Bidi.direction "ur" of
+                case I18n.Bidi.direction (Locale "ur") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Japanese is LTR" <|
             \() ->
-                case I18n.Bidi.direction "ja" of
+                case I18n.Bidi.direction (Locale "ja") of
                     LeftToRight -> Expect.pass
                     RightToLeft -> Expect.fail "Expected LTR"
         , test "German is LTR" <|
             \() ->
-                case I18n.Bidi.direction "de" of
+                case I18n.Bidi.direction (Locale "de") of
                     LeftToRight -> Expect.pass
                     RightToLeft -> Expect.fail "Expected LTR"
         , test "Arabic with region is RTL" <|
             \() ->
-                case I18n.Bidi.direction "ar-EG" of
+                case I18n.Bidi.direction (Locale "ar-EG") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Hebrew with region is RTL" <|
             \() ->
-                case I18n.Bidi.direction "he-IL" of
+                case I18n.Bidi.direction (Locale "he-IL") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "English with region is LTR" <|
             \() ->
-                case I18n.Bidi.direction "en-US" of
+                case I18n.Bidi.direction (Locale "en-US") of
                     LeftToRight -> Expect.pass
                     RightToLeft -> Expect.fail "Expected LTR"
         , test "Pashto is RTL" <|
             \() ->
-                case I18n.Bidi.direction "ps" of
+                case I18n.Bidi.direction (Locale "ps") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Kurdish is RTL" <|
             \() ->
-                case I18n.Bidi.direction "ku" of
+                case I18n.Bidi.direction (Locale "ku") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Sindhi is RTL" <|
             \() ->
-                case I18n.Bidi.direction "sd" of
+                case I18n.Bidi.direction (Locale "sd") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Divehi is RTL" <|
             \() ->
-                case I18n.Bidi.direction "dv" of
+                case I18n.Bidi.direction (Locale "dv") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         , test "Yiddish is RTL" <|
             \() ->
-                case I18n.Bidi.direction "yi" of
+                case I18n.Bidi.direction (Locale "yi") of
                     RightToLeft -> Expect.pass
                     LeftToRight -> Expect.fail "Expected RTL"
         ]
@@ -109,13 +110,13 @@ isRtlTests : Test
 isRtlTests =
     describe "isRtl"
         [ test "Arabic is RTL" <|
-            \() -> Expect.equal True (I18n.Bidi.isRtl "ar")
+            \() -> Expect.equal True (I18n.Bidi.isRtl (Locale "ar"))
         , test "English is not RTL" <|
-            \() -> Expect.equal False (I18n.Bidi.isRtl "en")
+            \() -> Expect.equal False (I18n.Bidi.isRtl (Locale "en"))
         , test "Hebrew is RTL" <|
-            \() -> Expect.equal True (I18n.Bidi.isRtl "he")
+            \() -> Expect.equal True (I18n.Bidi.isRtl (Locale "he"))
         , test "French is not RTL" <|
-            \() -> Expect.equal False (I18n.Bidi.isRtl "fr")
+            \() -> Expect.equal False (I18n.Bidi.isRtl (Locale "fr"))
         ]
 
 

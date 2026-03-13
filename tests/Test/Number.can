@@ -1,6 +1,7 @@
 module Test.Number exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.Number exposing
     ( NumberStyle(..)
     , CurrencyCode(..)
@@ -33,7 +34,6 @@ tests =
         , currencyTests
         , percentTests
         , compactTests
-        , typeConstructorTests
         ]
 
 
@@ -74,18 +74,18 @@ defaultOptionsTests =
 formatterTests : Test
 formatterTests =
     describe "formatter"
-        [ test "basic formatter formats" <|
+        [ test "basic formatter formats number with digits" <|
             \() ->
                 let
-                    result = I18n.Number.formatNumber "en-US" 1234.5
+                    result = I18n.Number.formatNumber (Locale "en-US") 1234.5
                 in
-                Expect.true "should contain 1" (String.contains "1" result)
-        , test "formatInteger works" <|
+                Expect.true "should contain 1,234.5" (String.contains "1,234.5" result)
+        , test "formatInteger produces grouped digits" <|
             \() ->
                 let
-                    result = I18n.Number.formatInteger "en-US" 1234
+                    result = I18n.Number.formatInteger (Locale "en-US") 1234
                 in
-                Expect.true "should contain digits" (String.length result > 0)
+                Expect.true "should contain 1,234" (String.contains "1,234" result)
         ]
 
 
@@ -95,25 +95,25 @@ formatTests =
         [ test "format with formatter" <|
             \() ->
                 let
-                    f = I18n.Number.formatter "en-US"
+                    f = I18n.Number.formatter (Locale "en-US")
                     result = I18n.Number.format f 42.5
                 in
-                Expect.true "should contain 42" (String.contains "42" result)
+                Expect.true "should contain 42.5" (String.contains "42.5" result)
         , test "formatInt with formatter" <|
             \() ->
                 let
-                    f = I18n.Number.formatter "en-US"
+                    f = I18n.Number.formatter (Locale "en-US")
                     result = I18n.Number.formatInt f 42
                 in
-                Expect.true "should contain 42" (String.contains "42" result)
+                Expect.equal "42" result
         , test "formatterWith decimal" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" Decimal
+                    f = I18n.Number.formatterWith (Locale "en-US") Decimal
                     result = I18n.Number.format f 1234.56
                 in
-                Expect.true "should format number" (String.length result > 0)
-        , test "formatterWithOptions" <|
+                Expect.true "should contain 1,234.56" (String.contains "1,234.56" result)
+        , test "formatterWithOptions constrains fraction digits" <|
             \() ->
                 let
                     opts = { minimumFractionDigits = Just 2
@@ -123,10 +123,10 @@ formatTests =
                            , maximumSignificantDigits = Nothing
                            , useGrouping = True
                            }
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard opts
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Standard opts
                     result = I18n.Number.format f 1234.5
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain 1,234.50" (String.contains "1,234.50" result)
         ]
 
 
@@ -136,15 +136,15 @@ currencyTests =
         [ test "formatCurrency USD" <|
             \() ->
                 let
-                    result = I18n.Number.formatCurrency "en-US" (I18n.Number.currencyCode "USD") 42.99
+                    result = I18n.Number.formatCurrency (Locale "en-US") (I18n.Number.currencyCode "USD") 42.99
                 in
-                Expect.true "should contain $" (String.contains "$" result)
-        , test "formatCurrency EUR" <|
+                Expect.true "should contain $42.99" (String.contains "$" result && String.contains "42.99" result)
+        , test "formatCurrency EUR in German" <|
             \() ->
                 let
-                    result = I18n.Number.formatCurrency "de-DE" (I18n.Number.currencyCode "EUR") 42.99
+                    result = I18n.Number.formatCurrency (Locale "de-DE") (I18n.Number.currencyCode "EUR") 42.99
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain 42,99" (String.contains "42,99" result)
         , test "currencyCode constructor" <|
             \() ->
                 let
@@ -160,9 +160,9 @@ percentTests =
         [ test "formatPercent" <|
             \() ->
                 let
-                    result = I18n.Number.formatPercent "en-US" 0.75
+                    result = I18n.Number.formatPercent (Locale "en-US") 0.75
                 in
-                Expect.true "should contain 75" (String.contains "75" result)
+                Expect.true "should contain 75%" (String.contains "75" result && String.contains "%" result)
         ]
 
 
@@ -172,43 +172,7 @@ compactTests =
         [ test "formatCompact large number" <|
             \() ->
                 let
-                    result = I18n.Number.formatCompact "en-US" 1500000
+                    result = I18n.Number.formatCompact (Locale "en-US") 1500000
                 in
                 Expect.true "should be shorter than full number" (String.length result < 10)
-        ]
-
-
-typeConstructorTests : Test
-typeConstructorTests =
-    describe "type constructors"
-        [ test "CurrencyDisplay variants" <|
-            \() ->
-                let
-                    displays = [ CurrencySymbol, CurrencyNarrowSymbol, CurrencyCodeDisplay, CurrencyName ]
-                in
-                Expect.equal 4 (List.length displays)
-        , test "UnitDisplay variants" <|
-            \() ->
-                let
-                    displays = [ UnitLong, UnitShort, UnitNarrow ]
-                in
-                Expect.equal 3 (List.length displays)
-        , test "Notation variants" <|
-            \() ->
-                let
-                    notations = [ Standard, Scientific, Engineering, Compact CompactLong, Compact CompactShort ]
-                in
-                Expect.equal 5 (List.length notations)
-        , test "SignDisplay variants" <|
-            \() ->
-                let
-                    signs = [ SignAuto, SignNever, SignAlways, SignExceptZero ]
-                in
-                Expect.equal 4 (List.length signs)
-        , test "unitType constructor" <|
-            \() ->
-                let
-                    (UnitType u) = I18n.Number.unitType "kilometer"
-                in
-                Expect.equal "kilometer" u
         ]

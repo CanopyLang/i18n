@@ -2,7 +2,8 @@ module Test.I18n exposing (main, tests)
 
 import Basics exposing (..)
 import Dict
-import I18n exposing (Locale(..), Key(..), Translations(..), Value(..), Config)
+import I18n exposing (Key(..), Translations(..), Value(..), Config)
+import I18n.Locale exposing (Locale(..))
 import I18n.MessageFormat as MF exposing (Message(..), MessagePart(..), PluralStyle(..))
 import List
 import Maybe exposing (Maybe(..))
@@ -27,6 +28,7 @@ tests =
         , lookupTests
         , interpolationTests
         , negotiateTests
+        , pluralLocaleTests
         ]
 
 
@@ -297,4 +299,44 @@ negotiateTests =
                 case result of
                     Just _ -> Expect.pass
                     Nothing -> Expect.fail "Expected a match"
+        ]
+
+
+pluralLocaleTests : Test
+pluralLocaleTests =
+    describe "Plural locale bug regression"
+        [ test "Arabic plural uses zero category for 0" <|
+            \() ->
+                let
+                    translations =
+                        I18n.fromList
+                            [ ( "ar"
+                              , [ ( "items", "{count, plural, zero {لا عناصر} one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}}" ) ]
+                              )
+                            ]
+                    cfg = I18n.config (Locale "ar") (Locale "ar") translations
+                in
+                Expect.equal "لا عناصر"
+                    (I18n.tf cfg (I18n.key "items") [ ( "count", NumberValue 0 ) ])
+        , test "Arabic plural uses two category for 2" <|
+            \() ->
+                let
+                    translations =
+                        I18n.fromList
+                            [ ( "ar"
+                              , [ ( "items", "{count, plural, zero {لا عناصر} one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}}" ) ]
+                              )
+                            ]
+                    cfg = I18n.config (Locale "ar") (Locale "ar") translations
+                in
+                Expect.equal "عنصران"
+                    (I18n.tf cfg (I18n.key "items") [ ( "count", NumberValue 2 ) ])
+        , test "formatMessage uses correct locale for plurals" <|
+            \() ->
+                case I18n.parseMessage "{count, plural, zero {none} one {one} two {pair} other {many}}" of
+                    Ok msg ->
+                        Expect.equal "none"
+                            (I18n.formatMessage (Locale "ar") msg [ ( "count", NumberValue 0 ) ])
+                    Err e ->
+                        Expect.fail e
         ]

@@ -1,6 +1,7 @@
 module Test.Plural exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.Plural exposing (PluralCategory(..), PluralType(..))
 import String exposing (String)
 import Test exposing (..)
@@ -44,27 +45,27 @@ cardinalTests =
     describe "cardinal"
         [ test "English 1 is One" <|
             \() ->
-                case I18n.Plural.cardinal "en" 1 of
+                case I18n.Plural.cardinal (Locale "en") 1 of
                     One -> Expect.pass
                     _ -> Expect.fail "Expected One"
         , test "English 0 is Other" <|
             \() ->
-                case I18n.Plural.cardinal "en" 0 of
+                case I18n.Plural.cardinal (Locale "en") 0 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         , test "English 2 is Other" <|
             \() ->
-                case I18n.Plural.cardinal "en" 2 of
+                case I18n.Plural.cardinal (Locale "en") 2 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         , test "English 5 is Other" <|
             \() ->
-                case I18n.Plural.cardinal "en" 5 of
+                case I18n.Plural.cardinal (Locale "en") 5 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         , test "English 100 is Other" <|
             \() ->
-                case I18n.Plural.cardinal "en" 100 of
+                case I18n.Plural.cardinal (Locale "en") 100 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         ]
@@ -75,32 +76,32 @@ ordinalTests =
     describe "ordinal"
         [ test "English 1 is One (1st)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 1 of
+                case I18n.Plural.ordinal (Locale "en") 1 of
                     One -> Expect.pass
                     _ -> Expect.fail "Expected One"
         , test "English 2 is Two (2nd)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 2 of
+                case I18n.Plural.ordinal (Locale "en") 2 of
                     Two -> Expect.pass
                     _ -> Expect.fail "Expected Two"
         , test "English 3 is Few (3rd)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 3 of
+                case I18n.Plural.ordinal (Locale "en") 3 of
                     Few -> Expect.pass
                     _ -> Expect.fail "Expected Few"
         , test "English 4 is Other (4th)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 4 of
+                case I18n.Plural.ordinal (Locale "en") 4 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         , test "English 11 is Other (11th)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 11 of
+                case I18n.Plural.ordinal (Locale "en") 11 of
                     Other -> Expect.pass
                     _ -> Expect.fail "Expected Other"
         , test "English 21 is One (21st)" <|
             \() ->
-                case I18n.Plural.ordinal "en" 21 of
+                case I18n.Plural.ordinal (Locale "en") 21 of
                     One -> Expect.pass
                     _ -> Expect.fail "Expected One"
         ]

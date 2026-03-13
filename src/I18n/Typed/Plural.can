@@ -1,0 +1,96 @@
+module I18n.Typed.Plural exposing
+    ( withCount
+    , withOrdinal
+    )
+
+
+{-| Plural-aware helpers for type-safe translation record fields.
+
+Builds `Int -> String` functions suitable for use as record fields in
+a `Translation a`. Uses CLDR plural rules via `I18n.Plural` to select
+the correct branch for each locale.
+
+    type alias Translations =
+        { itemCount : Int -> String }
+
+    en : Translations
+    en =
+        { itemCount = withCount (Locale "en")
+            { zero = \n -> String.fromInt n ++ " items"
+            , one = \_ -> "1 item"
+            , two = \n -> String.fromInt n ++ " items"
+            , few = \n -> String.fromInt n ++ " items"
+            , many = \n -> String.fromInt n ++ " items"
+            , other = \n -> String.fromInt n ++ " items"
+            }
+        }
+
+# Cardinal
+@docs withCount
+
+# Ordinal
+@docs withOrdinal
+
+-}
+
+
+import Basics exposing (..)
+import I18n.Locale exposing (Locale)
+import I18n.Plural as Plural exposing (PluralCategory(..))
+import String exposing (String)
+
+
+{-| Create a cardinal plural function for a locale.
+
+Takes a Locale and a record with a branch for each CLDR plural
+category. Returns an `Int -> String` that selects the correct branch
+based on the locale's cardinal plural rules.
+
+    withCount (Locale "en")
+        { zero = \n -> String.fromInt n ++ " items"
+        , one = \_ -> "1 item"
+        , two = \n -> String.fromInt n ++ " items"
+        , few = \n -> String.fromInt n ++ " items"
+        , many = \n -> String.fromInt n ++ " items"
+        , other = \n -> String.fromInt n ++ " items"
+        }
+
+-}
+withCount : Locale -> { zero : Int -> String, one : Int -> String, two : Int -> String, few : Int -> String, many : Int -> String, other : Int -> String } -> Int -> String
+withCount loc branches n =
+    case Plural.cardinal loc (toFloat n) of
+        Zero -> branches.zero n
+        One -> branches.one n
+        Two -> branches.two n
+        Few -> branches.few n
+        Many -> branches.many n
+        Other -> branches.other n
+
+
+{-| Create an ordinal plural function for a locale.
+
+Takes a Locale and a record with a branch for each CLDR ordinal
+category. Returns an `Int -> String` that selects the correct branch
+based on the locale's ordinal plural rules.
+
+Ordinal categories do not include `zero` — the `other` branch handles
+that case.
+
+    withOrdinal (Locale "en")
+        { one = \n -> String.fromInt n ++ "st"
+        , two = \n -> String.fromInt n ++ "nd"
+        , few = \n -> String.fromInt n ++ "rd"
+        , many = \n -> String.fromInt n ++ "th"
+        , other = \n -> String.fromInt n ++ "th"
+        }
+
+-}
+withOrdinal : Locale -> { one : Int -> String, two : Int -> String, few : Int -> String, many : Int -> String, other : Int -> String } -> Int -> String
+withOrdinal loc branches n =
+    case Plural.ordinal loc (toFloat n) of
+        Zero -> branches.other n
+        One -> branches.one n
+        Two -> branches.two n
+        Few -> branches.few n
+        Many -> branches.many n
+        Other -> branches.other n

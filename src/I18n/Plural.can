@@ -32,6 +32,7 @@ for direct use when building custom plural-aware displays.
 
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import String exposing (String)
 
 
@@ -66,19 +67,19 @@ type PluralRules
 
 {-| Create reusable plural rules for a locale.
 
-    rules "en" PluralCardinal
-    rules "ar" PluralOrdinal
+    rules (Locale "en") PluralCardinal
+    rules (Locale "ar") PluralOrdinal
 
 -}
-rules : String -> PluralType -> PluralRules
-rules localeStr pluralType =
+rules : Locale -> PluralType -> PluralRules
+rules (Locale localeStr) pluralType =
     PluralFFI.createRules localeStr (pluralTypeToString pluralType)
 
 
 {-| Determine the plural category for a number using the given rules.
 
-    select (rules "en" PluralCardinal) 1 == One
-    select (rules "en" PluralCardinal) 5 == Other
+    select (rules (Locale "en") PluralCardinal) 1 == One
+    select (rules (Locale "en") PluralCardinal) 5 == Other
 
 -}
 select : PluralRules -> Float -> PluralCategory
@@ -88,27 +89,27 @@ select pluralRules num =
 
 {-| Convenience: get the cardinal plural category for a number.
 
-    cardinal "en" 1 == One
-    cardinal "en" 0 == Other
-    cardinal "en" 5 == Other
+    cardinal (Locale "en") 1 == One
+    cardinal (Locale "en") 0 == Other
+    cardinal (Locale "en") 5 == Other
 
 -}
-cardinal : String -> Float -> PluralCategory
-cardinal localeStr num =
-    select (rules localeStr PluralCardinal) num
+cardinal : Locale -> Float -> PluralCategory
+cardinal loc num =
+    select (rules loc PluralCardinal) num
 
 
 {-| Convenience: get the ordinal plural category for a number.
 
-    ordinal "en" 1 == One   -- "1st"
-    ordinal "en" 2 == Two   -- "2nd"
-    ordinal "en" 3 == Few   -- "3rd"
-    ordinal "en" 4 == Other -- "4th"
+    ordinal (Locale "en") 1 == One   -- "1st"
+    ordinal (Locale "en") 2 == Two   -- "2nd"
+    ordinal (Locale "en") 3 == Few   -- "3rd"
+    ordinal (Locale "en") 4 == Other -- "4th"
 
 -}
-ordinal : String -> Float -> PluralCategory
-ordinal localeStr num =
-    select (rules localeStr PluralOrdinal) num
+ordinal : Locale -> Float -> PluralCategory
+ordinal loc num =
+    select (rules loc PluralOrdinal) num
 
 
 {-| Convert a PluralCategory to its string name.

@@ -25,6 +25,7 @@ or unit lists.
 
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import List
 import String exposing (String)
 
@@ -57,17 +58,17 @@ type ListFormatter
 
 {-| Create a reusable list formatter.
 
-    formatter "en" Conjunction ListLong
+    formatter (Locale "en") Conjunction ListLong
 
 -}
-formatter : String -> ListType -> ListStyle -> ListFormatter
-formatter localeStr listType listStyle =
+formatter : Locale -> ListType -> ListStyle -> ListFormatter
+formatter (Locale localeStr) listType listStyle =
     ListFormatFFI.createFormatter localeStr (listTypeToString listType) (listStyleToString listStyle)
 
 
 {-| Format a list of strings using the formatter.
 
-    format (formatter "en" Conjunction ListLong) ["Alice", "Bob", "Charlie"]
+    format (formatter (Locale "en") Conjunction ListLong) ["Alice", "Bob", "Charlie"]
     -- "Alice, Bob, and Charlie"
 
 -}
@@ -78,24 +79,24 @@ format listFormatter items =
 
 {-| Convenience: format a conjunction list with long style.
 
-    formatAnd "en" ["Alice", "Bob", "Charlie"]
+    formatAnd (Locale "en") ["Alice", "Bob", "Charlie"]
     -- "Alice, Bob, and Charlie"
 
 -}
-formatAnd : String -> List String -> String
-formatAnd localeStr items =
-    format (formatter localeStr Conjunction ListLong) items
+formatAnd : Locale -> List String -> String
+formatAnd loc items =
+    format (formatter loc Conjunction ListLong) items
 
 
 {-| Convenience: format a disjunction list with long style.
 
-    formatOr "en" ["red", "blue", "green"]
+    formatOr (Locale "en") ["red", "blue", "green"]
     -- "red, blue, or green"
 
 -}
-formatOr : String -> List String -> String
-formatOr localeStr items =
-    format (formatter localeStr Disjunction ListLong) items
+formatOr : Locale -> List String -> String
+formatOr loc items =
+    format (formatter loc Disjunction ListLong) items
 
 
 {-| Convert a ListType to its Intl.ListFormat type string. -}

@@ -1,0 +1,206 @@
+module Test.Typed exposing (main, tests)
+
+import Basics exposing (..)
+import I18n.Locale as Locale exposing (Locale(..))
+import I18n.Typed as Typed exposing (Translation)
+import Maybe exposing (Maybe(..))
+import String exposing (String)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+type alias SimpleTranslations =
+    { greeting : String
+    , farewell : String
+    }
+
+
+type alias ParamTranslations =
+    { welcome : String -> String
+    , greeting : String
+    }
+
+
+enSimple : SimpleTranslations
+enSimple =
+    { greeting = "Hello!"
+    , farewell = "Goodbye!"
+    }
+
+
+deSimple : SimpleTranslations
+deSimple =
+    { greeting = "Hallo!"
+    , farewell = "Tschuess!"
+    }
+
+
+frSimple : SimpleTranslations
+frSimple =
+    { greeting = "Bonjour!"
+    , farewell = "Au revoir!"
+    }
+
+
+resolveSimple : Locale -> Maybe SimpleTranslations
+resolveSimple loc =
+    case Locale.toString loc of
+        "en" -> Just enSimple
+        "de" -> Just deSimple
+        "fr" -> Just frSimple
+        _ -> Nothing
+
+
+enParam : ParamTranslations
+enParam =
+    { welcome = \name -> "Welcome, " ++ name ++ "!"
+    , greeting = "Hello!"
+    }
+
+
+deParam : ParamTranslations
+deParam =
+    { welcome = \name -> "Willkommen, " ++ name ++ "!"
+    , greeting = "Hallo!"
+    }
+
+
+resolveParam : Locale -> Maybe ParamTranslations
+resolveParam loc =
+    case Locale.toString loc of
+        "en" -> Just enParam
+        "de" -> Just deParam
+        _ -> Nothing
+
+
+tests : Test
+tests =
+    describe "I18n.Typed"
+        [ creationTests
+        , getTests
+        , withLocaleTests
+        , localeTests
+        , parameterizedTests
+        ]
+
+
+creationTests : Test
+creationTests =
+    describe "translation creation"
+        [ test "creates with resolved locale" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "de")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "Hallo!" (Typed.get .greeting t)
+        , test "falls back when locale not found" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "ja")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "Hello!" (Typed.get .greeting t)
+        ]
+
+
+getTests : Test
+getTests =
+    describe "get"
+        [ test "accesses greeting field" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "en")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "Hello!" (Typed.get .greeting t)
+        , test "accesses farewell field" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "de")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "Tschuess!" (Typed.get .farewell t)
+        ]
+
+
+withLocaleTests : Test
+withLocaleTests =
+    describe "withLocale"
+        [ test "switches to French" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "en")
+                        { fallback = enSimple, resolve = resolveSimple }
+                    switched = Typed.withLocale (Locale "fr") t
+                in
+                Expect.equal "Bonjour!" (Typed.get .greeting switched)
+        , test "unknown locale falls back" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "de")
+                        { fallback = enSimple, resolve = resolveSimple }
+                    switched = Typed.withLocale (Locale "zh") t
+                in
+                Expect.equal "Hello!" (Typed.get .greeting switched)
+        , test "updates locale accessor" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "en")
+                        { fallback = enSimple, resolve = resolveSimple }
+                    switched = Typed.withLocale (Locale "de") t
+                in
+                Expect.equal "de" (Locale.toString (Typed.locale switched))
+        ]
+
+
+localeTests : Test
+localeTests =
+    describe "locale"
+        [ test "returns current locale" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "de")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "de" (Locale.toString (Typed.locale t))
+        , test "returns locale even when fallen back" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "ja")
+                        { fallback = enSimple, resolve = resolveSimple }
+                in
+                Expect.equal "ja" (Locale.toString (Typed.locale t))
+        ]
+
+
+parameterizedTests : Test
+parameterizedTests =
+    describe "parameterized fields"
+        [ test "English welcome with parameter" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "en")
+                        { fallback = enParam, resolve = resolveParam }
+                in
+                Expect.equal "Welcome, Alice!" (Typed.get .welcome t "Alice")
+        , test "German welcome with parameter" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "de")
+                        { fallback = enParam, resolve = resolveParam }
+                in
+                Expect.equal "Willkommen, Bob!" (Typed.get .welcome t "Bob")
+        , test "parameterized with fallback" <|
+            \() ->
+                let
+                    t = Typed.translation (Locale "ja")
+                        { fallback = enParam, resolve = resolveParam }
+                in
+                Expect.equal "Welcome, World!" (Typed.get .welcome t "World")
+        ]

@@ -1,6 +1,7 @@
 module Test.NumberExtra exposing (main, tests)
 
 import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
 import I18n.Number exposing
     ( NumberStyle(..)
     , CurrencyCode(..)
@@ -40,31 +41,31 @@ notationTests =
         [ test "scientific notation" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Scientific I18n.Number.defaultOptions
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Scientific I18n.Number.defaultOptions
                     result = I18n.Number.format f 1234.56
                 in
                 Expect.true "should contain E" (String.contains "E" result)
         , test "engineering notation" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Engineering I18n.Number.defaultOptions
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Engineering I18n.Number.defaultOptions
                     result = I18n.Number.format f 1234.56
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain E" (String.contains "E" result)
         , test "compact long notation" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal (Compact CompactLong) I18n.Number.defaultOptions
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal (Compact CompactLong) I18n.Number.defaultOptions
                     result = I18n.Number.format f 1500000
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain million" (String.contains "million" result)
         , test "standard notation explicit" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard I18n.Number.defaultOptions
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Standard I18n.Number.defaultOptions
                     result = I18n.Number.format f 42
                 in
-                Expect.true "should contain 42" (String.contains "42" result)
+                Expect.equal "42" result
         ]
 
 
@@ -74,24 +75,24 @@ currencyDisplayTests =
         [ test "narrow symbol" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Currency (CurrencyCode "USD") CurrencyNarrowSymbol)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Currency (CurrencyCode "USD") CurrencyNarrowSymbol)
                     result = I18n.Number.format f 42.99
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain $" (String.contains "$" result)
         , test "currency code display" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Currency (CurrencyCode "USD") CurrencyCodeDisplay)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Currency (CurrencyCode "USD") CurrencyCodeDisplay)
                     result = I18n.Number.format f 42.99
                 in
                 Expect.true "should contain USD" (String.contains "USD" result)
         , test "currency name" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Currency (CurrencyCode "USD") CurrencyName)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Currency (CurrencyCode "USD") CurrencyName)
                     result = I18n.Number.format f 42.99
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain dollar" (String.contains "dollar" result)
         ]
 
 
@@ -101,24 +102,24 @@ unitTests =
         [ test "unit long" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Unit (UnitType "kilometer") UnitLong)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Unit (UnitType "kilometer") UnitLong)
                     result = I18n.Number.format f 5
                 in
                 Expect.true "should contain kilometer" (String.contains "kilometer" result)
         , test "unit short" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Unit (UnitType "kilometer") UnitShort)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Unit (UnitType "kilometer") UnitShort)
                     result = I18n.Number.format f 5
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain km" (String.contains "km" result)
         , test "unit narrow" <|
             \() ->
                 let
-                    f = I18n.Number.formatterWith "en-US" (Unit (UnitType "kilometer") UnitNarrow)
+                    f = I18n.Number.formatterWith (Locale "en-US") (Unit (UnitType "kilometer") UnitNarrow)
                     result = I18n.Number.format f 5
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain km" (String.contains "km" result)
         ]
 
 
@@ -135,7 +136,7 @@ optionsTests =
                            , maximumSignificantDigits = Nothing
                            , useGrouping = False
                            }
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard opts
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Standard opts
                     result = I18n.Number.format f 1234567
                 in
                 Expect.true "should not contain comma" (not (String.contains "," result))
@@ -149,7 +150,7 @@ optionsTests =
                            , maximumSignificantDigits = Nothing
                            , useGrouping = False
                            }
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard opts
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Standard opts
                     result = I18n.Number.format f 42
                 in
                 Expect.true "should have leading zeros" (String.contains "00042" result)
@@ -163,8 +164,8 @@ optionsTests =
                            , maximumSignificantDigits = Just 3
                            , useGrouping = False
                            }
-                    f = I18n.Number.formatterWithOptions "en-US" Decimal Standard opts
+                    f = I18n.Number.formatterWithOptions (Locale "en-US") Decimal Standard opts
                     result = I18n.Number.format f 1.2
                 in
-                Expect.true "should format" (String.length result > 0)
+                Expect.true "should contain 1.20" (String.contains "1.20" result)
         ]

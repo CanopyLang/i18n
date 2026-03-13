@@ -1,0 +1,120 @@
+module I18n.Typed exposing
+    ( Translation
+    , translation
+    , get
+    , withLocale
+    , locale
+    )
+
+
+{-| Type-safe record-based translations.
+
+Uses records parameterized by a user-defined type to provide compile-time
+key checking, parameter type safety, and dead-code elimination. Each record
+field is either a `String` (static translation) or a function like
+`String -> String` or `Int -> String` (parameterized translation).
+
+Unlike the Dict-based `I18n` module, typos in translation keys become
+compile errors, missing translations are caught at compile time, and
+unused translations are eliminated from the bundle.
+
+# Translation
+@docs Translation, translation, get
+
+# Locale Management
+@docs withLocale, locale
+
+-}
+
+
+import Basics exposing (..)
+import I18n.Locale exposing (Locale(..))
+import Maybe exposing (Maybe(..))
+
+
+{-| A type-safe translation container parameterized by a record type.
+
+The record type `a` defines the shape of translations — each field is
+a translation key, and its type determines the parameters it accepts.
+The Translation wraps the current locale's record and a fallback record,
+with a resolve function to look up records for other locales.
+-}
+type Translation a
+    = Translation
+        { locale : Locale
+        , current : a
+        , fallback : a
+        , resolve : Locale -> Maybe a
+        }
+
+
+{-| Create a Translation for a given locale.
+
+Resolves the current locale through the `resolve` function. If the locale
+is not found, falls back to the provided `fallback` record.
+
+    translation (Locale "de")
+        { fallback = en
+        , resolve = \loc ->
+            case I18n.Locale.toString loc of
+                "en" -> Just en
+                "de" -> Just de
+                _ -> Nothing
+        }
+
+-}
+translation : Locale -> { fallback : a, resolve : Locale -> Maybe a } -> Translation a
+translation loc opts =
+    Translation
+        { locale = loc
+        , current = Maybe.withDefault opts.fallback (opts.resolve loc)
+        , fallback = opts.fallback
+        , resolve = opts.resolve
+        }
+
+
+{-| Access a translation from the current locale's record.
+
+Compiles to a direct record field access — zero runtime overhead.
+
+    get .greeting myTranslation
+    -- "Hallo!" (if current locale is "de")
+
+    get .welcome myTranslation "Alice"
+    -- "Willkommen, Alice!" (if welcome : String -> String)
+
+-}
+get : (a -> b) -> Translation a -> b
+get accessor (Translation t) =
+    accessor t.current
+
+
+{-| Switch to a different locale, re-resolving through the stored
+resolve function. Falls back to the fallback record if the locale
+is not found.
+
+    myTranslation
+        |> withLocale (Locale "fr")
+        |> get .greeting
+    -- "Bonjour!" (if French is available, otherwise fallback)
+
+-}
+withLocale : Locale -> Translation a -> Translation a
+withLocale loc (Translation t) =
+    Translation
+        { locale = loc
+        , current = Maybe.withDefault t.fallback (t.resolve loc)
+        , fallback = t.fallback
+        , resolve = t.resolve
+        }
+
+
+{-| Get the current locale of a Translation.
+
+    locale myTranslation
+    -- Locale "de"
+
+-}
+locale : Translation a -> Locale
+locale (Translation t) =
+    t.locale
