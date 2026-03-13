@@ -30,17 +30,20 @@ var createFormatter = F2(function(locale, optionsList)
     var cacheKey = locale + "|" + JSON.stringify(options);
     var cached = _fmtCache.get(cacheKey);
     if (cached !== undefined) return cached;
-    var result;
+    if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat === 'undefined')
+    {
+        return { format: function() { return ""; } };
+    }
     try
     {
-        result = new Intl.DateTimeFormat(locale, options);
+        var result = new Intl.DateTimeFormat(locale, options);
+        _fmtCache.set(cacheKey, result);
+        return result;
     }
     catch (e)
     {
-        result = new Intl.DateTimeFormat("en", {});
+        return { format: function() { return ""; } };
     }
-    _fmtCache.set(cacheKey, result);
-    return result;
 });
 
 
@@ -69,20 +72,23 @@ var createRelativeFormatter = F3(function(locale, style, numeric)
     var cacheKey = locale + "|" + style + "|" + numeric;
     var cached = _relCache.get(cacheKey);
     if (cached !== undefined) return cached;
-    var result;
+    if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat === 'undefined')
+    {
+        return { format: function() { return ""; } };
+    }
     try
     {
-        result = new Intl.RelativeTimeFormat(locale, {
+        var result = new Intl.RelativeTimeFormat(locale, {
             style: style,
             numeric: numeric
         });
+        _relCache.set(cacheKey, result);
+        return result;
     }
     catch (e)
     {
-        result = new Intl.RelativeTimeFormat("en", {});
+        return { format: function() { return ""; } };
     }
-    _relCache.set(cacheKey, result);
-    return result;
 });
 
 

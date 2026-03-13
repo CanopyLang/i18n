@@ -18,20 +18,23 @@ var createFormatter = F3(function(locale, type, style)
     var cacheKey = locale + "|" + type + "|" + style;
     var cached = _cache.get(cacheKey);
     if (cached !== undefined) return cached;
-    var result;
+    if (typeof Intl === 'undefined' || typeof Intl.ListFormat === 'undefined')
+    {
+        return { format: function(arr) { return arr.join(", "); } };
+    }
     try
     {
-        result = new Intl.ListFormat(locale, {
+        var result = new Intl.ListFormat(locale, {
             type: type,
             style: style
         });
+        _cache.set(cacheKey, result);
+        return result;
     }
     catch (e)
     {
-        result = new Intl.ListFormat("en", {});
+        return { format: function(arr) { return arr.join(", "); } };
     }
-    _cache.set(cacheKey, result);
-    return result;
 });
 
 

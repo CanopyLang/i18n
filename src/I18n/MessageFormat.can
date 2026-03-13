@@ -42,7 +42,7 @@ type Message
 type MessagePart
     = Literal String
     | Interpolation String
-    | PluralPart String PluralStyle (Dict String (List MessagePart))
+    | PluralPart String PluralStyle Float (Dict String (List MessagePart))
     | SelectPart String (Dict String (List MessagePart))
 
 
@@ -97,8 +97,8 @@ formatPart selectCategory values part =
         Interpolation name ->
             Maybe.withDefault ("{" ++ name ++ "}") (Dict.get name values)
 
-        PluralPart name _ branches ->
-            formatPluralPart selectCategory values name branches
+        PluralPart name _ offset branches ->
+            formatPluralPart selectCategory values name offset branches
 
         SelectPart name branches ->
             formatSelectPart selectCategory values name branches
@@ -126,18 +126,32 @@ orElse primary fallback =
             fallback ()
 
 
-{-| Format a plural part by looking up the value and matching the category. -}
-formatPluralPart : (Float -> String) -> Dict String String -> String -> Dict String (List MessagePart) -> String
-formatPluralPart selectCategory values name branches =
+{-| Format a plural part by looking up the value and matching the category.
+Subtracts the offset from the value for category selection and hash display.
+Exact matches (=N) use the original raw value per ICU spec.
+-}
+formatPluralPart : (Float -> String) -> Dict String String -> String -> Float -> Dict String (List MessagePart) -> String
+formatPluralPart selectCategory values name offset branches =
     let
         rawValue = Maybe.withDefault "0" (Dict.get name values)
         numValue = Maybe.withDefault 0 (String.toFloat rawValue)
+        adjustedValue = numValue - offset
         exactKey = "=" ++ rawValue
-        category = selectCategory numValue
+        category = selectCategory adjustedValue
+        displayStr = offsetNumberToString adjustedValue
     in
     Maybe.withDefault rawValue
-        (Maybe.map (formatPartsWithHash selectCategory values rawValue)
+        (Maybe.map (formatPartsWithHash selectCategory values displayStr)
             (firstMatch [ exactKey, category, "other" ] branches))
+
+
+{-| Convert a float to a clean string (no trailing .0 for integers). -}
+offsetNumberToString : Float -> String
+offsetNumberToString n =
+    if n == toFloat (round n) then
+        String.fromInt (round n)
+    else
+        String.fromFloat n
 
 
 {-| Format a select part by looking up the value and matching the keyword. -}
@@ -229,10 +243,18 @@ dispatchType : String -> String -> List Char -> List MessagePart -> Result Strin
 dispatchType name typeName rest acc =
     case typeName of
         "plural" ->
-            parsePluralBranches name Cardinal (skipSpaces (skipComma rest)) acc
+            let
+                afterComma = skipSpaces (skipComma rest)
+                ( offset, afterOffset ) = parseOffset afterComma
+            in
+            parsePluralBranches name Cardinal offset (skipSpaces afterOffset) acc
 
         "selectordinal" ->
-            parsePluralBranches name Ordinal (skipSpaces (skipComma rest)) acc
+            let
+                afterComma = skipSpaces (skipComma rest)
+                ( offset, afterOffset ) = parseOffset afterComma
+            in
+            parsePluralBranches name Ordinal offset (skipSpaces afterOffset) acc
 
         "select" ->
             parseSelectBranches name (skipSpaces (skipComma rest)) acc
@@ -242,10 +264,10 @@ dispatchType name typeName rest acc =
 
 
 {-| Parse plural branches into a PluralPart. -}
-parsePluralBranches : String -> PluralStyle -> List Char -> List MessagePart -> Result String (List MessagePart)
-parsePluralBranches name style chars acc =
+parsePluralBranches : String -> PluralStyle -> Float -> List Char -> List MessagePart -> Result String (List MessagePart)
+parsePluralBranches name style offset chars acc =
     parseBranches chars Dict.empty
-        |> Result.andThen (\( branches, rest ) -> parseMessageParts rest (PluralPart name style branches :: acc))
+        |> Result.andThen (\( branches, rest ) -> parseMessageParts rest (PluralPart name style offset branches :: acc))
 
 
 {-| Parse select branches into a SelectPart. -}
@@ -386,6 +408,31 @@ parseEscaped chars escAcc acc =
 
         c :: rest ->
             parseEscaped rest (c :: escAcc) acc
+
+
+{-| Parse an optional `offset:N` prefix from plural branches. -}
+parseOffset : List Char -> ( Float, List Char )
+parseOffset chars =
+    case chars of
+        'o' :: 'f' :: 'f' :: 's' :: 'e' :: 't' :: ':' :: rest ->
+            parseOffsetValue (skipSpaces rest) []
+
+        _ ->
+            ( 0, chars )
+
+
+{-| Parse the numeric value after `offset:`. -}
+parseOffsetValue : List Char -> List Char -> ( Float, List Char )
+parseOffsetValue chars acc =
+    case chars of
+        c :: rest ->
+            if Char.isDigit c then
+                parseOffsetValue rest (c :: acc)
+            else
+                ( Maybe.withDefault 0 (String.toFloat (String.fromList (List.reverse acc))), chars )
+
+        [] ->
+            ( Maybe.withDefault 0 (String.toFloat (String.fromList (List.reverse acc))), [] )
 
 
 {-| Skip whitespace. -}

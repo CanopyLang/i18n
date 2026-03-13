@@ -31,17 +31,20 @@ var createFormatter = F2(function(locale, optionsList)
     var cacheKey = locale + "|" + JSON.stringify(options);
     var cached = _cache.get(cacheKey);
     if (cached !== undefined) return cached;
-    var result;
+    if (typeof Intl === 'undefined' || typeof Intl.NumberFormat === 'undefined')
+    {
+        return { format: function(v) { return String(v); } };
+    }
     try
     {
-        result = new Intl.NumberFormat(locale, options);
+        var result = new Intl.NumberFormat(locale, options);
+        _cache.set(cacheKey, result);
+        return result;
     }
     catch (e)
     {
-        result = new Intl.NumberFormat("en", {});
+        return { format: function(v) { return String(v); } };
     }
-    _cache.set(cacheKey, result);
-    return result;
 });
 
 

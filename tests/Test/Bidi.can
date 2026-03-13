@@ -22,6 +22,7 @@ tests =
         , isRtlTests
         , resolveAlignmentTests
         , resolveEdgeTests
+        , scriptAwareTests
         ]
 
 
@@ -171,4 +172,40 @@ resolveEdgeTests =
         , test "RTL BlockEndEdge = bottom" <|
             \() ->
                 Expect.equal "bottom" (I18n.Bidi.resolveEdge RightToLeft BlockEndEdge)
+        ]
+
+
+scriptAwareTests : Test
+scriptAwareTests =
+    describe "script-aware direction"
+        [ test "Uyghur default is RTL" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "ug") of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Uyghur Arab is RTL" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "ug-Arab") of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
+        , test "Uyghur Latn is LTR" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "ug-Latn") of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "Kurdish Latn is LTR" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "ckb-Latn") of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "Arabic Latn is LTR" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "ar-Latn") of
+                    LeftToRight -> Expect.pass
+                    RightToLeft -> Expect.fail "Expected LTR"
+        , test "N'Ko is RTL" <|
+            \() ->
+                case I18n.Bidi.direction (Locale "nqo") of
+                    RightToLeft -> Expect.pass
+                    LeftToRight -> Expect.fail "Expected RTL"
         ]

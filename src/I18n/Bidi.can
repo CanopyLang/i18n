@@ -80,20 +80,47 @@ rtlLanguages =
         , "khw", "ks", "ku", "ps", "ur", "yi"
         , "sd", "ug", "bal", "bcc", "bqi"
         , "ckb", "glk", "lrc", "mzn", "pnb"
-        , "syr"
+        , "syr", "nqo", "sam", "mand", "men"
         ]
 
 
+{-| Set of known LTR script subtags. When a locale specifies one of these
+scripts, it overrides the language-based RTL detection. For example,
+Uyghur in Latin script (`ug-Latn`) is LTR even though Uyghur is normally RTL.
+-}
+ltrScripts : Set.Set String
+ltrScripts =
+    Set.fromList
+        [ "latn", "cyrl", "grek", "armn", "geor", "hang"
+        , "kana", "deva", "beng", "guru", "gujr", "orya"
+        , "taml", "telu", "knda", "mlym", "sinh", "thai"
+        , "laoo", "tibt", "mymr", "ethi", "khmr"
+        ]
+
+
+{-| Check if a locale has an explicit LTR script subtag. -}
+hasLtrScript : Locale -> Bool
+hasLtrScript loc =
+    case Locale.extractScript loc of
+        Just script -> Set.member script ltrScripts
+        Nothing -> False
+
+
 {-| Determine the text direction for a locale.
+Checks for explicit LTR script subtags first (e.g., `ug-Latn` → LTR),
+then falls back to language-based RTL detection.
 
     direction (Locale "ar") == RightToLeft
     direction (Locale "en") == LeftToRight
     direction (Locale "he-IL") == RightToLeft
+    direction (Locale "ug-Latn") == LeftToRight
 
 -}
 direction : Locale -> Direction
 direction loc =
-    if Set.member (Locale.extractLang loc) rtlLanguages then
+    if hasLtrScript loc then
+        LeftToRight
+    else if Set.member (Locale.extractLang loc) rtlLanguages then
         RightToLeft
     else
         LeftToRight

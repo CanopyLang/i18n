@@ -32,6 +32,8 @@ tests =
         , selectTests
         , edgeCaseTests
         , escapeTests
+        , offsetTests
+        , nestedTests
         ]
 
 
@@ -263,5 +265,59 @@ escapeTests =
                     Ok msg ->
                         Expect.equal "It's a test"
                             (MF.formatMessage selectCat msg [])
+                    Err e -> Expect.fail e
+        ]
+
+
+offsetTests : Test
+offsetTests =
+    describe "plural offset"
+        [ test "offset:1 with count=3 shows adjusted value" <|
+            \() ->
+                case MF.parseMessage "{count, plural, offset:1 one {# other person} other {# other people}}" of
+                    Ok msg ->
+                        Expect.equal "2 other people"
+                            (MF.formatMessage selectCat msg [ ( "count", "3" ) ])
+                    Err e -> Expect.fail e
+        , test "offset:1 with count=2 uses adjusted category" <|
+            \() ->
+                case MF.parseMessage "{count, plural, offset:1 one {# other person} other {# other people}}" of
+                    Ok msg ->
+                        Expect.equal "1 other person"
+                            (MF.formatMessage selectCat msg [ ( "count", "2" ) ])
+                    Err e -> Expect.fail e
+        , test "exact match =0 with offset still matches raw value" <|
+            \() ->
+                case MF.parseMessage "{count, plural, offset:1 =0 {nobody} one {# other person} other {# other people}}" of
+                    Ok msg ->
+                        Expect.equal "nobody"
+                            (MF.formatMessage selectCat msg [ ( "count", "0" ) ])
+                    Err e -> Expect.fail e
+        ]
+
+
+nestedTests : Test
+nestedTests =
+    describe "nested messages"
+        [ test "select with nested plural" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {{count, plural, one {He has # car} other {He has # cars}}} other {They have cars}}" of
+                    Ok msg ->
+                        Expect.equal "He has 3 cars"
+                            (MF.formatMessage selectCat msg [ ( "gender", "male" ), ( "count", "3" ) ])
+                    Err e -> Expect.fail e
+        , test "select with nested plural singular" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {{count, plural, one {He has # car} other {He has # cars}}} other {They have cars}}" of
+                    Ok msg ->
+                        Expect.equal "He has 1 car"
+                            (MF.formatMessage selectCat msg [ ( "gender", "male" ), ( "count", "1" ) ])
+                    Err e -> Expect.fail e
+        , test "select other branch" <|
+            \() ->
+                case MF.parseMessage "{gender, select, male {{count, plural, one {He has # car} other {He has # cars}}} other {They have cars}}" of
+                    Ok msg ->
+                        Expect.equal "They have cars"
+                            (MF.formatMessage selectCat msg [ ( "gender", "other" ), ( "count", "5" ) ])
                     Err e -> Expect.fail e
         ]

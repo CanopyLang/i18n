@@ -29,6 +29,8 @@ tests =
         , interpolationTests
         , negotiateTests
         , pluralLocaleTests
+        , rfc4647Tests
+        , tMaybeTests
         ]
 
 
@@ -339,4 +341,81 @@ pluralLocaleTests =
                             (I18n.formatMessage (Locale "ar") msg [ ( "count", NumberValue 0 ) ])
                     Err e ->
                         Expect.fail e
+        ]
+
+
+rfc4647Tests : Test
+rfc4647Tests =
+    describe "RFC 4647 progressive stripping"
+        [ test "zh-Hans-CN matches zh-Hans" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "zh-Hans-CN" ]
+                        [ Locale "zh-Hans", Locale "en" ]
+                in
+                case result of
+                    Just (Locale "zh-Hans") -> Expect.pass
+                    _ -> Expect.fail "Expected Just zh-Hans"
+        , test "pt-BR matches pt" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "pt-BR" ]
+                        [ Locale "pt", Locale "en" ]
+                in
+                case result of
+                    Just (Locale "pt") -> Expect.pass
+                    _ -> Expect.fail "Expected Just pt"
+        , test "sr-Cyrl-RS matches sr-Cyrl" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "sr-Cyrl-RS" ]
+                        [ Locale "sr-Cyrl", Locale "en" ]
+                in
+                case result of
+                    Just (Locale "sr-Cyrl") -> Expect.pass
+                    _ -> Expect.fail "Expected Just sr-Cyrl"
+        , test "en-US matches en" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "en-US" ]
+                        [ Locale "en", Locale "de" ]
+                in
+                case result of
+                    Just (Locale "en") -> Expect.pass
+                    _ -> Expect.fail "Expected Just en"
+        , test "full strip with no match returns Nothing" <|
+            \() ->
+                let
+                    result = I18n.negotiate
+                        [ Locale "zh-Hans-CN" ]
+                        [ Locale "ja", Locale "ko" ]
+                in
+                case result of
+                    Nothing -> Expect.pass
+                    _ -> Expect.fail "Expected Nothing"
+        ]
+
+
+tMaybeTests : Test
+tMaybeTests =
+    describe "tMaybe"
+        [ test "key exists returns Just" <|
+            \() ->
+                Expect.equal (Just "Hello!") (I18n.tMaybe sampleConfig (I18n.key "greeting"))
+        , test "key missing from both locales returns Nothing" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "fr") (Locale "fr") sampleTranslations
+                in
+                Expect.equal Nothing (I18n.tMaybe cfg (I18n.key "farewell"))
+        , test "key in fallback only returns Just" <|
+            \() ->
+                let
+                    cfg = I18n.config (Locale "fr") (Locale "en") sampleTranslations
+                in
+                Expect.equal (Just "Goodbye!") (I18n.tMaybe cfg (I18n.key "farewell"))
         ]

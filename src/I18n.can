@@ -14,6 +14,7 @@ module I18n exposing
     , config
     , setLocale
     , t
+    , tMaybe
     , tf
     , tWith
     , parseMessage
@@ -46,7 +47,7 @@ ICU MessageFormat interpolation, and browser locale detection.
 @docs Config, config, setLocale
 
 # Translation Lookup
-@docs t, tf, tWith
+@docs t, tMaybe, tf, tWith
 
 # ICU MessageFormat
 @docs Value, parseMessage, formatMessage
@@ -256,6 +257,31 @@ tWith cfg (Locale loc) (Key k) =
     lookupKey loc fallbackLoc k dict
 
 
+{-| Look up a translation, returning Nothing if the key is missing
+from both the current and fallback locales.
+
+    tMaybe cfg (key "greeting") == Just "Hello!"
+    tMaybe cfg (key "nonexistent") == Nothing
+
+-}
+tMaybe : Config -> Key -> Maybe String
+tMaybe cfg (Key k) =
+    let
+        (Locale currentLoc) = cfg.locale
+        (Locale fallbackLoc) = cfg.fallback
+        (Translations dict) = cfg.translations
+    in
+    lookupKeyMaybe currentLoc fallbackLoc k dict
+
+
+{-| Look up a key in translation dicts with fallback, returning Maybe. -}
+lookupKeyMaybe : String -> String -> String -> Dict String (Dict String String) -> Maybe String
+lookupKeyMaybe loc fallback k dict =
+    orElse
+        (Dict.get loc dict |> Maybe.andThen (\d -> Dict.get k d))
+        (\() -> Dict.get fallback dict |> Maybe.andThen (\d -> Dict.get k d))
+
+
 {-| Parse an ICU MessageFormat string into a Message for repeated use. -}
 parseMessage : String -> Result String MF.Message
 parseMessage input =
@@ -311,8 +337,9 @@ detectLocales =
 
 
 {-| Find the best matching locale from a list of available locales
-given a list of preferred locales. Uses BCP 47 matching:
-tries exact match first, then language-only match.
+given a list of preferred locales. Uses RFC 4647 Lookup matching:
+progressively strips subtags from each preferred locale until a match
+is found in the available list.
 
     negotiate
         [ Locale "de-AT", Locale "de", Locale "en" ]
@@ -348,28 +375,31 @@ orElse primary fallback =
 
 
 {-| Try to match a single preferred locale against the available list.
-Tries exact match first, then language-only match.
+Uses RFC 4647 Lookup matching — progressively strips subtags and tries
+each level until a match is found.
 -}
 matchPreferred : Locale -> List Locale -> Maybe Locale
 matchPreferred (Locale pref) avail =
-    orElse (findExactMatch pref avail) (\() -> findLanguageMatch (extractLang pref) avail)
+    lookupMatch (String.toLower pref) avail
 
 
-{-| Find an exact locale match. -}
-findExactMatch : String -> List Locale -> Maybe Locale
-findExactMatch target locales =
-    case locales of
-        [] ->
-            Nothing
-
-        (Locale loc) :: rest ->
-            if String.toLower loc == String.toLower target then
-                Just (Locale loc)
-            else
-                findExactMatch target rest
+{-| Recursive RFC 4647 lookup: try exact match, then strip last subtag. -}
+lookupMatch : String -> List Locale -> Maybe Locale
+lookupMatch tag avail =
+    orElse (findExactMatch tag avail) (\() -> tryStripped tag avail)
 
 
-{-| Find a match by language code only. -}
+{-| Strip last subtag and retry. When no more subtags remain,
+fall back to language-prefix matching against available locales.
+-}
+tryStripped : String -> List Locale -> Maybe Locale
+tryStripped tag avail =
+    case Locale.stripLastSubtag tag of
+        Just shorter -> lookupMatch shorter avail
+        Nothing -> findLanguageMatch tag avail
+
+
+{-| Find an available locale whose language prefix matches the given tag. -}
 findLanguageMatch : String -> List Locale -> Maybe Locale
 findLanguageMatch lang locales =
     case locales of
@@ -383,12 +413,26 @@ findLanguageMatch lang locales =
                 findLanguageMatch lang rest
 
 
-{-| Extract the language part of a locale tag string. -}
+{-| Extract the language part of a locale tag string (lowercased). -}
 extractLang : String -> String
 extractLang tag =
     case String.split "-" tag of
         lang :: _ -> String.toLower lang
         [] -> tag
+
+
+{-| Find an exact locale match (case-insensitive). -}
+findExactMatch : String -> List Locale -> Maybe Locale
+findExactMatch target locales =
+    case locales of
+        [] ->
+            Nothing
+
+        (Locale loc) :: rest ->
+            if String.toLower loc == String.toLower target then
+                Just (Locale loc)
+            else
+                findExactMatch target rest
 
 
 {-| Look up a key in translation dicts with fallback. -}

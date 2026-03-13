@@ -3,6 +3,8 @@ module I18n.Locale exposing
     , locale
     , toString
     , extractLang
+    , extractScript
+    , stripLastSubtag
     )
 
 
@@ -16,13 +18,14 @@ Extracted into its own module to avoid circular dependencies between
 @docs Locale, locale, toString
 
 # Helpers
-@docs extractLang
+@docs extractLang, extractScript, stripLastSubtag
 
 -}
 
 
 import Basics exposing (..)
 import Char
+import List
 import Maybe exposing (Maybe(..))
 import String exposing (String)
 
@@ -70,6 +73,52 @@ extractLang (Locale tag) =
     case String.split "-" tag of
         lang :: _ -> String.toLower lang
         [] -> tag
+
+
+{-| Extract the 4-letter script subtag from a BCP 47 tag, lowercased.
+Returns Nothing if no script subtag is present.
+
+    extractScript (Locale "zh-Hans-CN") == Just "hans"
+    extractScript (Locale "en-US") == Nothing
+    extractScript (Locale "ug-Latn") == Just "latn"
+
+-}
+extractScript : Locale -> Maybe String
+extractScript (Locale tag) =
+    findScript (List.drop 1 (String.split "-" tag))
+
+
+{-| Walk subtags looking for a 4-letter all-alpha script code. -}
+findScript : List String -> Maybe String
+findScript subtags =
+    case subtags of
+        [] ->
+            Nothing
+
+        s :: rest ->
+            if String.length s == 4 && String.all Char.isAlpha s then
+                Just (String.toLower s)
+            else
+                findScript rest
+
+
+{-| Strip the last hyphen-delimited subtag from a BCP 47 tag string.
+Returns Nothing if only one subtag remains.
+
+    stripLastSubtag "zh-Hans-CN" == Just "zh-Hans"
+    stripLastSubtag "en" == Nothing
+
+-}
+stripLastSubtag : String -> Maybe String
+stripLastSubtag tag =
+    case List.reverse (String.split "-" tag) of
+        _ :: rest ->
+            case rest of
+                [] -> Nothing
+                _ -> Just (String.join "-" (List.reverse rest))
+
+        [] ->
+            Nothing
 
 
 {-| Validate a BCP 47 language tag. Checks for non-empty string

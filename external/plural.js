@@ -18,17 +18,20 @@ var createRules = F2(function(locale, type)
     var cacheKey = locale + "|" + type;
     var cached = _cache.get(cacheKey);
     if (cached !== undefined) return cached;
-    var result;
+    if (typeof Intl === 'undefined' || typeof Intl.PluralRules === 'undefined')
+    {
+        return { select: function() { return "other"; } };
+    }
     try
     {
-        result = new Intl.PluralRules(locale, { type: type });
+        var result = new Intl.PluralRules(locale, { type: type });
+        _cache.set(cacheKey, result);
+        return result;
     }
     catch (e)
     {
-        result = new Intl.PluralRules("en", { type: "cardinal" });
+        return { select: function() { return "other"; } };
     }
-    _cache.set(cacheKey, result);
-    return result;
 });
 
 
