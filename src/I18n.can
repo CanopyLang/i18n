@@ -415,14 +415,22 @@ lookupFallback fallback k dict =
             k
 
 
-{-| Apply ICU MessageFormat to a template string. -}
+{-| Apply ICU MessageFormat to a template string.
+Caches parse results via FFI so repeated renders skip parsing.
+-}
 applyMessageFormat : Locale -> String -> List ( String, String ) -> String
 applyMessageFormat loc template values =
-    case MF.parseMessage template of
+    let
+        selectCat n = Plural.categoryToString (Plural.cardinal loc n)
+    in
+    formatOrFallback selectCat (I18nFFI.cachedParse MF.parseMessage template) template values
+
+
+{-| Format a pre-parsed message, falling back to simple interpolation on parse failure. -}
+formatOrFallback : (Float -> String) -> Result String MF.Message -> String -> List ( String, String ) -> String
+formatOrFallback selectCat parseResult template values =
+    case parseResult of
         Ok msg ->
-            let
-                selectCat n = Plural.categoryToString (Plural.cardinal loc n)
-            in
             MF.formatMessage selectCat msg values
 
         Err _ ->

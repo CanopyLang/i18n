@@ -3,9 +3,13 @@
 // Imported in I18n/DateTime.can via:
 //   foreign import javascript "external/datetime.js" as DateTimeFFI
 
+var _fmtCache = new Map();
+var _relCache = new Map();
+
 
 /**
  * Create a reusable Intl.DateTimeFormat instance.
+ * Caches instances by locale and options to avoid repeated construction.
  *
  * @canopy-type String -> List (String, String) -> DateTimeFormatter
  * @name createFormatter
@@ -23,14 +27,20 @@ var createFormatter = F2(function(locale, optionsList)
         else { options[key] = val; }
         optionsList = optionsList.b;
     }
+    var cacheKey = locale + "|" + JSON.stringify(options);
+    var cached = _fmtCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    var result;
     try
     {
-        return new Intl.DateTimeFormat(locale, options);
+        result = new Intl.DateTimeFormat(locale, options);
     }
     catch (e)
     {
-        return new Intl.DateTimeFormat("en", {});
+        result = new Intl.DateTimeFormat("en", {});
     }
+    _fmtCache.set(cacheKey, result);
+    return result;
 });
 
 
@@ -49,23 +59,30 @@ var formatMillis = F2(function(formatter, millis)
 
 /**
  * Create a reusable Intl.RelativeTimeFormat instance.
+ * Caches instances by locale, style, and numeric to avoid repeated construction.
  *
  * @canopy-type String -> String -> String -> RelativeTimeFormatter
  * @name createRelativeFormatter
  */
 var createRelativeFormatter = F3(function(locale, style, numeric)
 {
+    var cacheKey = locale + "|" + style + "|" + numeric;
+    var cached = _relCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    var result;
     try
     {
-        return new Intl.RelativeTimeFormat(locale, {
+        result = new Intl.RelativeTimeFormat(locale, {
             style: style,
             numeric: numeric
         });
     }
     catch (e)
     {
-        return new Intl.RelativeTimeFormat("en", {});
+        result = new Intl.RelativeTimeFormat("en", {});
     }
+    _relCache.set(cacheKey, result);
+    return result;
 });
 
 

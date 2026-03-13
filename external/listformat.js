@@ -3,26 +3,35 @@
 // Imported in I18n/List.can via:
 //   foreign import javascript "external/list.js" as ListFFI
 
+var _cache = new Map();
+
 
 /**
  * Create a reusable Intl.ListFormat instance.
+ * Caches instances by locale, type, and style to avoid repeated construction.
  *
  * @canopy-type String -> String -> String -> ListFormatter
  * @name createFormatter
  */
 var createFormatter = F3(function(locale, type, style)
 {
+    var cacheKey = locale + "|" + type + "|" + style;
+    var cached = _cache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    var result;
     try
     {
-        return new Intl.ListFormat(locale, {
+        result = new Intl.ListFormat(locale, {
             type: type,
             style: style
         });
     }
     catch (e)
     {
-        return new Intl.ListFormat("en", {});
+        result = new Intl.ListFormat("en", {});
     }
+    _cache.set(cacheKey, result);
+    return result;
 });
 
 

@@ -79,6 +79,9 @@ format listFormatter items =
 
 {-| Convenience: format a conjunction list with long style.
 
+For formatting many lists in a single render, create a formatter once
+with `formatter` and reuse it with `format` for best performance.
+
     formatAnd (Locale "en") ["Alice", "Bob", "Charlie"]
     -- "Alice, Bob, and Charlie"
 
@@ -89,6 +92,9 @@ formatAnd loc items =
 
 
 {-| Convenience: format a disjunction list with long style.
+
+For formatting many lists in a single render, create a formatter once
+with `formatter` and reuse it with `format` for best performance.
 
     formatOr (Locale "en") ["red", "blue", "green"]
     -- "red, blue, or green"

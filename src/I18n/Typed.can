@@ -24,6 +24,25 @@ unused translations are eliminated from the bundle.
 # Locale Management
 @docs withLocale, locale
 
+## Scaling to Large Translation Sets
+
+For applications with hundreds or thousands of translation keys,
+split translations into domain-specific modules:
+
+    -- I18n/Auth.can
+    type alias Auth = { login : String, logout : String, ... }
+
+    -- I18n/Dashboard.can
+    type alias Dashboard = { title : String, metrics : String, ... }
+
+    -- I18n/App.can
+    type alias App = { auth : Auth, dashboard : Dashboard }
+
+Each sub-record can be independently translated and tree-shaken.
+Access nested translations:
+
+    get .auth t |> .login
+
 -}
 
 

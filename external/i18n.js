@@ -1,7 +1,26 @@
-// Canopy I18n FFI -- Browser locale detection
+// Canopy I18n FFI -- Browser locale detection and parse caching
 //
 // Imported in I18n.can via:
 //   foreign import javascript "external/i18n.js" as I18nFFI
+
+var _parseCache = new Map();
+
+
+/**
+ * Cache the result of parsing a MessageFormat template string.
+ * The parse function is called at most once per unique template.
+ *
+ * @canopy-type (String -> a) -> String -> a
+ * @name cachedParse
+ */
+var cachedParse = F2(function(parseFn, template)
+{
+    var cached = _parseCache.get(template);
+    if (cached !== undefined) return cached;
+    var result = parseFn(template);
+    _parseCache.set(template, result);
+    return result;
+});
 
 
 /**

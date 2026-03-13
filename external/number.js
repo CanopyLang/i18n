@@ -3,10 +3,13 @@
 // Imported in I18n/Number.can via:
 //   foreign import javascript "external/number.js" as NumberFFI
 
+var _cache = new Map();
+
 
 /**
  * Create a reusable Intl.NumberFormat instance.
  * Takes a locale string and an options object as a list of key-value pairs.
+ * Caches instances by locale and options to avoid repeated construction.
  *
  * @canopy-type String -> List (String, String) -> NumberFormatter
  * @name createFormatter
@@ -25,14 +28,20 @@ var createFormatter = F2(function(locale, optionsList)
         else { options[key] = val; }
         optionsList = optionsList.b;
     }
+    var cacheKey = locale + "|" + JSON.stringify(options);
+    var cached = _cache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    var result;
     try
     {
-        return new Intl.NumberFormat(locale, options);
+        result = new Intl.NumberFormat(locale, options);
     }
     catch (e)
     {
-        return new Intl.NumberFormat("en", {});
+        result = new Intl.NumberFormat("en", {});
     }
+    _cache.set(cacheKey, result);
+    return result;
 });
 
 

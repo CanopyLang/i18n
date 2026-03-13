@@ -194,6 +194,9 @@ formatInt numFormatter value =
 
 {-| Convenience: format a number with the locale's default decimal style.
 
+For formatting many numbers in a single render, create a formatter once
+with `formatter` and reuse it with `format` for best performance.
+
     formatNumber (Locale "en-US") 1234.56
     -- "1,234.56"
 
@@ -204,6 +207,9 @@ formatNumber loc value =
 
 
 {-| Convenience: format an integer with the locale's default decimal style.
+
+For formatting many integers in a single render, create a formatter once
+with `formatter` and reuse it with `formatInt` for best performance.
 
     formatInteger (Locale "en-US") 1234
     -- "1,234"
@@ -216,6 +222,9 @@ formatInteger loc value =
 
 {-| Convenience: format a currency value.
 
+For formatting many currency values in a single render, create a formatter once
+with `formatterWith` and reuse it with `format` for best performance.
+
     formatCurrency (Locale "en-US") (currencyCode "USD") 42.99
     -- "$42.99"
 
@@ -227,6 +236,9 @@ formatCurrency loc code value =
 
 {-| Convenience: format a percentage.
 
+For formatting many percentages in a single render, create a formatter once
+with `formatterWith` and reuse it with `format` for best performance.
+
     formatPercent (Locale "en-US") 0.75
     -- "75%"
 
@@ -237,6 +249,10 @@ formatPercent loc value =
 
 
 {-| Convenience: format with compact notation.
+
+For formatting many numbers with compact notation in a single render, create
+a formatter once with `formatterWithOptions` and reuse it with `format` for
+best performance.
 
     formatCompact (Locale "en-US") 1500000
     -- "1.5M"
