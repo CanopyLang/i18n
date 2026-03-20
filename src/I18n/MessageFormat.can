@@ -4,6 +4,7 @@ module I18n.MessageFormat exposing
     , PluralStyle(..)
     , parseMessage
     , formatMessage
+    , htmlEscape
     )
 
 
@@ -20,6 +21,9 @@ but most users should use I18n.tf and I18n.formatMessage instead.
 
 # Parsing and Formatting
 @docs parseMessage, formatMessage
+
+# Utilities
+@docs htmlEscape
 
 -}
 
@@ -87,7 +91,23 @@ formatMessage selectCategory (Message parts) values =
     List.foldl (\part acc -> acc ++ formatPart selectCategory valuesDict part) "" parts
 
 
-{-| Format a single message part. -}
+{-| Escape HTML special characters in a string to prevent XSS when
+interpolated values are rendered inside HTML content.
+
+Escapes `&`, `<`, `>`, `"`, and `'`.
+-}
+htmlEscape : String -> String
+htmlEscape s =
+    s
+        |> String.replace "&" "&amp;"
+        |> String.replace "<" "&lt;"
+        |> String.replace ">" "&gt;"
+        |> String.replace "\"" "&quot;"
+        |> String.replace "'" "&#x27;"
+
+
+{-| Format a single message part. Interpolated values are HTML-escaped to
+prevent XSS when the formatted string is rendered in an HTML context. -}
 formatPart : (Float -> String) -> Dict String String -> MessagePart -> String
 formatPart selectCategory values part =
     case part of
@@ -95,7 +115,7 @@ formatPart selectCategory values part =
             s
 
         Interpolation name ->
-            Maybe.withDefault ("{" ++ name ++ "}") (Dict.get name values)
+            Maybe.withDefault ("{" ++ name ++ "}") (Maybe.map htmlEscape (Dict.get name values))
 
         PluralPart name _ offset branches ->
             formatPluralPart selectCategory values name offset branches
@@ -129,20 +149,32 @@ orElse primary fallback =
 {-| Format a plural part by looking up the value and matching the category.
 Subtracts the offset from the value for category selection and hash display.
 Exact matches (=N) use the original raw value per ICU spec.
+
+The variable value is expected to be a valid number. If `String.toFloat`
+fails, the branch defaults to "other" and displays the raw (escaped) value.
 -}
 formatPluralPart : (Float -> String) -> Dict String String -> String -> Float -> Dict String (List MessagePart) -> String
 formatPluralPart selectCategory values name offset branches =
     let
         rawValue = Maybe.withDefault "0" (Dict.get name values)
-        numValue = Maybe.withDefault 0 (String.toFloat rawValue)
-        adjustedValue = numValue - offset
-        exactKey = "=" ++ rawValue
-        category = selectCategory adjustedValue
-        displayStr = offsetNumberToString adjustedValue
     in
-    Maybe.withDefault rawValue
-        (Maybe.map (formatPartsWithHash selectCategory values displayStr)
-            (firstMatch [ exactKey, category, "other" ] branches))
+    case String.toFloat rawValue of
+        Nothing ->
+            -- Not a number: fall through to "other" branch, display escaped raw value
+            Maybe.withDefault (htmlEscape rawValue)
+                (Maybe.map (formatPartsWithHash selectCategory values (htmlEscape rawValue))
+                    (Dict.get "other" branches))
+
+        Just numValue ->
+            let
+                adjustedValue = numValue - offset
+                exactKey = "=" ++ rawValue
+                category = selectCategory adjustedValue
+                displayStr = offsetNumberToString adjustedValue
+            in
+            Maybe.withDefault rawValue
+                (Maybe.map (formatPartsWithHash selectCategory values displayStr)
+                    (firstMatch [ exactKey, category, "other" ] branches))
 
 
 {-| Convert a float to a clean string (no trailing .0 for integers). -}
