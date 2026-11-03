@@ -1,2 +1,8 @@
 canopy-stuff/
 index.html
+output/
+artifacts.dat
+*.elco
+node_modules/
+.DS_Store
+*.log
